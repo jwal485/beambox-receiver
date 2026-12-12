@@ -353,6 +353,7 @@
   let activeEpoch = 0;
   let isSeekLoading = false;
   let lastLocalTickAt = 0;
+  let gameModeActive = false;
 
   const sendTelemetry = (event, detail = {}) => {
     try {
@@ -378,6 +379,7 @@
 
   // Direct HTML5 <video> events — rock-solid on every Android TV / Chromecast!
   videoEl.addEventListener('loadeddata', () => {
+    if (gameModeActive) return;
     videoHasStarted = true;
     isSeekLoading = false;
     hideBlockingCurtains();
@@ -385,6 +387,7 @@
   });
 
   videoEl.addEventListener('playing', () => {
+    if (gameModeActive) return;
     videoHasStarted = true;
     isSeekLoading = false;
     hideBlockingCurtains();
@@ -399,7 +402,7 @@
   });
 
   videoEl.addEventListener('timeupdate', () => {
-    if (isSeekLoading) return; // Ignore old-stream ticks while seeking to a new position
+    if (gameModeActive || isSeekLoading) return; // Ignore old-stream ticks while seeking or in Game Mode
     if (videoEl.currentTime > 0 && !videoEl.paused) {
       videoHasStarted = true;
       hideBlockingCurtains();
@@ -425,7 +428,7 @@
   });
 
   videoEl.addEventListener('pause', () => {
-    if (isSeekLoading) return;
+    if (gameModeActive || isSeekLoading) return;
     if (videoHasStarted && !videoEl.ended) {
       hideBlockingCurtains();
       const trueTime = currentSeekOffset + (videoEl.currentTime || 0);
@@ -440,27 +443,31 @@
   });
 
   videoEl.addEventListener('waiting', () => {
+    if (gameModeActive) return;
     if (videoHasStarted && !isSeekLoading) {
       renderHudState({ playerState: 'BUFFERING', prebuffering: false });
     }
   });
 
   videoEl.addEventListener('ended', () => {
-    if (isSeekLoading) return;
+    if (gameModeActive || isSeekLoading) return;
     videoHasStarted = false;
     renderHudState({ type: 'SPLASH', playerState: 'IDLE', prebuffering: false, title: '' });
     sendTelemetry('ended');
   });
 
   videoEl.addEventListener('error', () => {
+    if (gameModeActive) return;
     const code = videoEl.error?.code || 0;
     const msg = videoEl.error?.message || '';
     sendTelemetry('video_error', { code, msg });
   });
 
-  let gameModeActive = false;
   let gamePc = null;
   let gameDc = null;
+  let gameStream = null;
+  let gameAudioEl = null;
+  let gameStatsTimer = null;
   let gameClientId = `tv_${Math.random().toString(36).slice(2, 8)}`;
   let gamePillTimer = null;
   let gamepadRaf = null;
@@ -473,14 +480,9 @@
 
   function tryPlayGameVideo() {
     if (!gameVideoEl || !gameModeActive) return;
+    gameVideoEl.muted = true;
     gameVideoEl.play().catch((err) => {
-      sendTelemetry('game_play_muted_fallback', { msg: err?.message || String(err) });
-      try {
-        gameVideoEl.muted = true;
-      } catch {}
-      gameVideoEl.play().catch((err2) => {
-        sendTelemetry('game_play_error', { msg: err2?.message || String(err2) });
-      });
+      sendTelemetry('game_play_error', { msg: err?.message || String(err) });
     });
   }
 
@@ -495,11 +497,6 @@
     });
     gameVideoEl.addEventListener('playing', () => {
       if (!gameModeActive) return;
-      if (gameVideoEl.muted) {
-        try {
-          gameVideoEl.muted = false;
-        } catch {}
-      }
       sendTelemetry('game_video_playing', {
         contentType: `${gameVideoEl.videoWidth || 0}x${gameVideoEl.videoHeight || 0}`,
       });
@@ -619,6 +616,10 @@
       cancelAnimationFrame(gamepadRaf);
       gamepadRaf = null;
     }
+    if (gameStatsTimer) {
+      clearInterval(gameStatsTimer);
+      gameStatsTimer = null;
+    }
     lastPadSig = '';
     try {
       gameDc?.close();
@@ -628,12 +629,23 @@
     } catch {}
     gameDc = null;
     gamePc = null;
+    gameStream = null;
+    if (gameAudioEl) {
+      try {
+        gameAudioEl.pause();
+        gameAudioEl.srcObject = null;
+      } catch {}
+      gameAudioEl = null;
+    }
     if (gameVideoEl) {
       gameVideoEl.classList.remove('visible');
       gameVideoEl.srcObject = null;
       gameVideoEl.muted = false;
     }
-    videoEl?.classList.remove('game-hidden');
+    if (videoEl) {
+      videoEl.muted = false;
+      videoEl.classList.remove('game-hidden');
+    }
     $('gamePill')?.classList.remove('visible');
     if (notifySender) {
       try {
@@ -646,19 +658,36 @@
     stopGameMode(false);
     ensureGameVideoListeners();
     gameModeActive = true;
+    videoHasStarted = false;
+    isSeekLoading = false;
     hideBlockingCurtains();
     $('tvHud')?.classList.remove('visible');
     $('tvSwitchPill')?.classList.remove('visible');
-    videoEl?.classList.add('game-hidden');
+
+    // Fully stop and unload any active CAF movie stream so its audio & HW decoder are released immediately
+    try {
+      playerManager.stop();
+    } catch {}
+    if (videoEl) {
+      try {
+        videoEl.pause();
+        videoEl.muted = true;
+        videoEl.removeAttribute('src');
+        videoEl.load();
+      } catch {}
+      videoEl.classList.add('game-hidden');
+    }
+
+    gameStream = new MediaStream();
+    gameAudioEl = new Audio();
+    gameAudioEl.autoplay = true;
+
     if (gameVideoEl) {
-      gameVideoEl.muted = false;
+      gameVideoEl.muted = true; // Video-only element (audio plays independently via gameAudioEl)
+      gameVideoEl.srcObject = gameStream;
       gameVideoEl.classList.add('visible');
     }
     flashGamePill(`Beam RT Game · ${cfg.width || 1920}×${cfg.height || 1080} @ ${cfg.fps || 60}fps`, 0);
-
-    try {
-      videoEl.pause();
-    } catch {}
 
     const pc = new RTCPeerConnection({ iceServers: [] });
     gamePc = pc;
@@ -673,24 +702,52 @@
     };
 
     pc.ontrack = (event) => {
-      if (event.receiver && 'jitterBufferTarget' in event.receiver) {
+      const track = event.track;
+      sendTelemetry('game_track', { contentType: track?.kind || 'unknown' });
+      if (track?.kind === 'video' && gameVideoEl && gameStream) {
+        if (!gameStream.getVideoTracks().includes(track)) {
+          gameStream.addTrack(track);
+        }
+        tryPlayGameVideo();
+        flashGamePill('Beam RT Game · Live (Hold LB+RB+Back for Mouse Mode)', 4200);
+      } else if (track?.kind === 'audio' && gameAudioEl) {
         try {
-          event.receiver.jitterBufferTarget = 0;
+          gameAudioEl.srcObject = new MediaStream([track]);
+          gameAudioEl.play().catch((err) => {
+            sendTelemetry('game_audio_error', { msg: err?.message || String(err) });
+          });
         } catch {}
       }
-      sendTelemetry('game_track', { contentType: event.track?.kind || 'unknown' });
-      if (gameVideoEl && event.streams && event.streams[0]) {
-        gameVideoEl.srcObject = event.streams[0];
-        tryPlayGameVideo();
-      } else if (gameVideoEl && event.track) {
-        if (!gameVideoEl.srcObject) {
-          gameVideoEl.srcObject = new MediaStream();
-        }
-        gameVideoEl.srcObject.addTrack(event.track);
-        tryPlayGameVideo();
-      }
-      flashGamePill('Beam RT Game · Live (Hold LB+RB+Back for Mouse Mode)', 4200);
     };
+
+    let lastDec = 0;
+    let lastStatAt = Date.now();
+    gameStatsTimer = setInterval(async () => {
+      if (!gameModeActive || !gamePc) return;
+      try {
+        const stats = await gamePc.getStats();
+        let dec = 0;
+        let drop = 0;
+        let pkt = 0;
+        let lost = 0;
+        stats.forEach((rep) => {
+          if (rep.type === 'inbound-rtp' && rep.kind === 'video') {
+            dec = Number(rep.framesDecoded || 0);
+            drop = Number(rep.framesDropped || 0);
+            pkt = Number(rep.packetsReceived || 0);
+            lost = Number(rep.packetsLost || 0);
+          }
+        });
+        const now = Date.now();
+        const dt = Math.max(0.1, (now - lastStatAt) / 1000);
+        const fps = Math.round(((dec - lastDec) / dt) * 10) / 10;
+        lastDec = dec;
+        lastStatAt = now;
+        sendTelemetry('game_stats', {
+          contentType: `dec=${dec} drop=${drop} pkt=${pkt} lost=${lost} fps=${fps} ${gameVideoEl?.videoWidth || 0}x${gameVideoEl?.videoHeight || 0}`,
+        });
+      } catch {}
+    }, 3000);
 
     pc.oniceconnectionstatechange = () => {
       sendTelemetry('game_ice_state', { contentType: pc.iceConnectionState });
@@ -820,6 +877,9 @@
     (loadRequestData) => {
       if (gameModeActive) {
         stopGameMode(false);
+      }
+      if (videoEl) {
+        videoEl.muted = false;
       }
       videoHasStarted = false;
       isSeekLoading = true;
