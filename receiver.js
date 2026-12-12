@@ -707,12 +707,12 @@
         const isVideo = track?.kind === 'video';
         if ('playoutDelayHint' in event.receiver) {
           try {
-            event.receiver.playoutDelayHint = isVideo ? 0.02 : 0.025;
+            event.receiver.playoutDelayHint = isVideo ? 0 : 0.015;
           } catch {}
         }
         if ('jitterBufferTarget' in event.receiver) {
           try {
-            event.receiver.jitterBufferTarget = isVideo ? 20 : 25;
+            event.receiver.jitterBufferTarget = isVideo ? 10 : 15;
           } catch {}
         }
       }
