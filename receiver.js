@@ -526,5 +526,5 @@
   };
 
   context.start(options);
-  sendTelemetry('receiver_started_v6_beamrt');
+  sendTelemetry('receiver_started_v7_beamrt_splash');
 })();

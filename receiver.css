@@ -60,16 +60,18 @@ html, body {
 }
 
 /* =========================================================================
-   1. Animated BeamBox TV Splash Screen
+   1. Branded Beam RT TV Splash Screen (Custom Full-Bleed Artwork + Quiet Status Pill)
    ========================================================================= */
 .tv-splash {
   position: fixed;
   inset: 0;
   z-index: 30;
   display: none;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  background: radial-gradient(ellipse at 50% 42%, #221936 0%, #110E19 72%);
+  padding-bottom: 6vh;
+  background: #F4EEFD;
+  overflow: hidden;
   pointer-events: none;
 }
 
@@ -77,106 +79,45 @@ html, body {
   display: flex;
 }
 
-.splash-aura {
-  position: absolute;
-  width: 58vw;
-  height: 58vw;
-  max-width: 780px;
-  max-height: 780px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(123, 0, 245, 0.22) 0%,
-    rgba(202, 110, 255, 0.1) 42%,
-    transparent 72%
-  );
-  filter: blur(44px);
-  animation: auraBreathe 7s ease-in-out infinite alternate;
-}
-
-.splash-beam {
+.splash-art {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    118deg,
-    transparent 26%,
-    rgba(242, 129, 87, 0.06) 48%,
-    rgba(126, 224, 199, 0.05) 54%,
-    transparent 74%
-  );
-  animation: beamSweep 12s ease-in-out infinite alternate;
+  background: url("./splash.jpg?v=7") center / cover no-repeat;
+  animation: splashBreathe 14s ease-in-out infinite alternate;
 }
 
-@keyframes auraBreathe {
-  0% { transform: scale(0.92); opacity: 0.72; }
-  100% { transform: scale(1.08); opacity: 1; }
+@keyframes splashBreathe {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.035); }
 }
 
-@keyframes beamSweep {
-  0% { transform: translateX(-8%); }
-  100% { transform: translateX(8%); }
-}
-
-.splash-center {
+.splash-footer {
   position: relative;
   z-index: 2;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  text-align: center;
-}
-
-.splash-mark {
-  filter: drop-shadow(0 18px 42px rgba(123, 0, 245, 0.36));
-  animation: markFloat 4.6s ease-in-out infinite alternate;
-}
-
-@keyframes markFloat {
-  0% { transform: translateY(0px); }
-  100% { transform: translateY(-7px); }
-}
-
-.splash-wordmark {
-  font-size: clamp(42px, 5vw, 68px);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: var(--ink);
-}
-
-.splash-rt {
-  color: #CA6EFF;
-  letter-spacing: 0.01em;
-  margin-left: 1px;
-}
-
-.splash-sub {
-  font-size: clamp(18px, 1.9vw, 25px);
-  color: var(--ink-muted);
-  font-weight: 500;
-  margin-top: -6px;
+  justify-content: center;
 }
 
 .splash-pill {
-  margin-top: 12px;
   display: inline-flex;
   align-items: center;
   gap: 11px;
-  padding: 10px 22px;
+  padding: 11px 24px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(34, 12, 62, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 12px 32px rgba(45, 10, 88, 0.22);
   font-size: clamp(14px, 1.3vw, 18px);
   font-weight: 600;
-  color: var(--mint-bright);
+  color: #FAF6FF;
 }
 
 .splash-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--mint-bright);
-  box-shadow: 0 0 14px var(--mint);
+  background: #CA6EFF;
+  box-shadow: 0 0 14px #7B00F5;
   animation: dotPulse 2s ease-in-out infinite;
 }
 
