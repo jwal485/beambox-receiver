@@ -703,6 +703,19 @@
 
     pc.ontrack = (event) => {
       const track = event.track;
+      if (event.receiver) {
+        const isVideo = track?.kind === 'video';
+        if ('playoutDelayHint' in event.receiver) {
+          try {
+            event.receiver.playoutDelayHint = isVideo ? 0.02 : 0.025;
+          } catch {}
+        }
+        if ('jitterBufferTarget' in event.receiver) {
+          try {
+            event.receiver.jitterBufferTarget = isVideo ? 20 : 25;
+          } catch {}
+        }
+      }
       sendTelemetry('game_track', { contentType: track?.kind || 'unknown' });
       if (track?.kind === 'video' && gameVideoEl && gameStream) {
         if (!gameStream.getVideoTracks().includes(track)) {
@@ -724,6 +737,9 @@
     let lastBytes = 0;
     let lastPkt = 0;
     let lastLost = 0;
+    let lastJbDelay = 0;
+    let lastJbCount = 0;
+    let lastDecTime = 0;
     let lastStatAt = Date.now();
     gameStatsTimer = setInterval(async () => {
       if (!gameModeActive || !gamePc) return;
@@ -734,6 +750,9 @@
         let pkt = 0;
         let lost = 0;
         let bytes = 0;
+        let jbDelay = 0;
+        let jbCount = 0;
+        let decTime = 0;
         let rttMs = 0;
         stats.forEach((rep) => {
           if (rep.type === 'inbound-rtp' && rep.kind === 'video') {
@@ -742,16 +761,25 @@
             pkt = Number(rep.packetsReceived || 0);
             lost = Number(rep.packetsLost || 0);
             bytes = Number(rep.bytesReceived || 0);
+            jbDelay = Number(rep.jitterBufferDelay || 0);
+            jbCount = Number(rep.jitterBufferEmittedCount || 0);
+            decTime = Number(rep.totalDecodeTime || 0);
           } else if (rep.type === 'candidate-pair' && rep.state === 'succeeded' && Number(rep.currentRoundTripTime) > 0) {
             rttMs = Math.round(Number(rep.currentRoundTripTime) * 1000 * 10) / 10;
           }
         });
         const now = Date.now();
         const dt = Math.max(0.1, (now - lastStatAt) / 1000);
-        const fps = Math.max(0, Math.round(((dec - lastDec) / dt) * 10) / 10);
+        const dDec = Math.max(0, dec - lastDec);
+        const fps = Math.max(0, Math.round((dDec / dt) * 10) / 10);
         const dBytes = Math.max(0, bytes - lastBytes);
         const dPkt = Math.max(0, pkt - lastPkt);
         const dLost = Math.max(0, lost - lastLost);
+        const dJbDelay = Math.max(0, jbDelay - lastJbDelay);
+        const dJbCount = Math.max(0, jbCount - lastJbCount);
+        const dDecTime = Math.max(0, decTime - lastDecTime);
+        const jbMs = dJbCount > 0 ? Math.round((dJbDelay / dJbCount) * 1000 * 10) / 10 : 0;
+        const decMs = dDec > 0 ? Math.round((dDecTime / dDec) * 1000 * 10) / 10 : 0;
         const rxKbps = Math.round((dBytes * 8) / (dt * 1000));
         const totalD = dPkt + dLost;
         const lossPct = totalD > 0 ? Math.round((dLost / totalD) * 10000) / 100 : 0;
@@ -760,16 +788,19 @@
         lastBytes = bytes;
         lastPkt = pkt;
         lastLost = lost;
+        lastJbDelay = jbDelay;
+        lastJbCount = jbCount;
+        lastDecTime = decTime;
         lastStatAt = now;
 
         if (gameDc && gameDc.readyState === 'open') {
           try {
-            gameDc.send(JSON.stringify({ t: 'stats', rxKbps, lossPct, rttMs, fps, dropped: drop }));
+            gameDc.send(JSON.stringify({ t: 'stats', rxKbps, lossPct, rttMs, fps, dropped: drop, jbMs, decMs }));
           } catch {}
         }
 
         sendTelemetry('game_stats', {
-          contentType: `dec=${dec} drop=${drop} pkt=${pkt} lost=${lost} loss=${lossPct}% rx=${rxKbps}kbps rtt=${rttMs}ms fps=${fps} ${gameVideoEl?.videoWidth || 0}x${gameVideoEl?.videoHeight || 0}`,
+          contentType: `dec=${dec} drop=${drop} loss=${lossPct}% rx=${rxKbps}kbps rtt=${rttMs}ms jb=${jbMs}ms decMs=${decMs}ms fps=${fps} ${gameVideoEl?.videoWidth || 0}x${gameVideoEl?.videoHeight || 0}`,
         });
       } catch {}
     }, 3000);
