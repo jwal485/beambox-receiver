@@ -18,13 +18,13 @@ html, body {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: var(--bg);
+  background: transparent !important;
   color: var(--ink);
   font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Direct Native Video Surface — 100% pure hardware video, ZERO Google built-in UI! */
+/* Direct Native Video Surface — transparent background for Android TV HW video punch-through! */
 .tv-video {
   position: fixed;
   inset: 0;
@@ -32,7 +32,7 @@ html, body {
   display: block;
   width: 100vw;
   height: 100vh;
-  background: #000000;
+  background: transparent !important;
   object-fit: contain;
 }
 
@@ -66,19 +66,15 @@ html, body {
   position: fixed;
   inset: 0;
   z-index: 30;
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   background: radial-gradient(ellipse at 50% 42%, #1C2623 0%, #0D1210 72%);
-  opacity: 0;
   pointer-events: none;
-  transform: scale(1.02);
-  transition: opacity 540ms var(--ease-out), transform 620ms var(--ease-out);
 }
 
 .tv-splash.visible {
-  opacity: 1;
-  transform: scale(1);
+  display: flex;
 }
 
 .splash-aura {
@@ -190,17 +186,15 @@ html, body {
   position: fixed;
   inset: 0;
   z-index: 25;
-  display: flex;
+  display: none;
   align-items: flex-end;
   padding: 6vh 5.5vw;
   background: #0D1210;
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 420ms var(--ease-out);
 }
 
 .tv-loading.visible {
-  opacity: 1;
+  display: flex;
 }
 
 .loading-backdrop {
@@ -275,68 +269,51 @@ html, body {
   top: 4.5vh;
   right: 4.5vw;
   z-index: 28;
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 12px;
   padding: 12px 20px;
   border-radius: 999px;
-  background: rgba(15, 21, 19, 0.84);
-  backdrop-filter: blur(18px);
+  background: rgba(15, 21, 19, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.16);
   font-size: clamp(14px, 1.3vw, 18px);
   font-weight: 600;
   color: var(--ink);
-  opacity: 0;
-  transform: translateY(-10px);
   pointer-events: none;
-  transition: opacity 280ms var(--ease-out), transform 320ms var(--ease-out);
 }
 
 .tv-switch-pill.visible {
-  opacity: 1;
-  transform: translateY(0);
+  display: inline-flex;
 }
 
 /* =========================================================================
-   4. Custom BeamBox On-TV Cinema HUD (Auto-Hiding!)
+   4. Custom BeamBox On-TV Cinema HUD (Zero center occlusion, zero backdrop-filter over HW video!)
    ========================================================================= */
 .tv-hud {
   position: fixed;
   inset: 0;
   z-index: 20;
-  display: flex;
+  display: none;
   flex-direction: column;
   justify-content: space-between;
-  padding: 4.5vh 5vw 5.5vh;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 380ms var(--ease-out);
-  background: linear-gradient(
-    to bottom,
-    rgba(10, 14, 12, 0.72) 0%,
-    transparent 28%,
-    transparent 62%,
-    rgba(10, 14, 12, 0.9) 100%
-  );
 }
 
 .tv-hud.visible {
-  opacity: 1;
+  display: flex;
 }
 
 /* Top X-Ray Pause Strip */
 .tv-xray-bar {
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: 12px;
-  opacity: 0;
-  transform: translateY(-14px);
-  transition: opacity 340ms var(--ease-out), transform 380ms var(--ease-out);
+  padding: 4vh 5vw 2.5vh;
+  background: linear-gradient(to bottom, rgba(10, 14, 12, 0.88) 0%, transparent 100%);
 }
 
 .tv-xray-bar.visible {
-  opacity: 1;
-  transform: translateY(0);
+  display: flex;
 }
 
 .tv-xray-head {
@@ -381,8 +358,7 @@ html, body {
   gap: 11px;
   padding: 7px 14px 7px 7px;
   border-radius: 999px;
-  background: rgba(16, 22, 20, 0.76);
-  backdrop-filter: blur(14px);
+  background: rgba(16, 22, 20, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
@@ -421,15 +397,22 @@ html, body {
 
 /* Bottom Cinema Timeline & Studio Logo */
 .tv-hud-bottom {
+  margin-top: auto;
+  padding: 5vh 5vw 5vh;
+  background: linear-gradient(to top, rgba(10, 14, 12, 0.92) 0%, rgba(10, 14, 12, 0.55) 60%, transparent 100%);
   display: flex;
   flex-direction: column;
   gap: 18px;
-  transform: translateY(16px);
-  transition: transform 380ms var(--ease-out);
 }
 
-.tv-hud.visible .tv-hud-bottom {
-  transform: translateY(0);
+.tv-badge {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(20, 26, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: clamp(12px, 1.15vw, 16px);
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .tv-meta-row {

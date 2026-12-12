@@ -332,6 +332,8 @@
   playerManager.setMediaElement(videoEl);
 
   let videoHasStarted = false;
+  let currentSeekOffset = 0;
+  let lastLocalTickAt = 0;
 
   const sendTelemetry = (event, detail = {}) => {
     try {
@@ -365,7 +367,13 @@
   videoEl.addEventListener('playing', () => {
     videoHasStarted = true;
     hideBlockingCurtains();
-    renderHudState({ playerState: 'PLAYING', prebuffering: false, switching: false });
+    const trueTime = currentSeekOffset + (videoEl.currentTime || 0);
+    renderHudState({
+      playerState: 'PLAYING',
+      prebuffering: false,
+      switching: false,
+      currentTime: trueTime,
+    });
     sendTelemetry('playing');
   });
 
@@ -373,8 +381,23 @@
     if (videoEl.currentTime > 0 && !videoEl.paused) {
       videoHasStarted = true;
       hideBlockingCurtains();
+      const now = Date.now();
+      const trueTime = currentSeekOffset + (videoEl.currentTime || 0);
       if (lastState.prebuffering || lastState.playerState !== 'PLAYING') {
-        renderHudState({ playerState: 'PLAYING', prebuffering: false, switching: false });
+        renderHudState({
+          playerState: 'PLAYING',
+          prebuffering: false,
+          switching: false,
+          currentTime: trueTime,
+        });
+      } else if (now - lastLocalTickAt >= 500 && $('tvHud').classList.contains('visible')) {
+        lastLocalTickAt = now;
+        const dur = Math.max(0, Number(lastState.duration) || 0);
+        const cur = Math.max(0, Math.min(dur || Infinity, trueTime));
+        const pct = dur > 0 ? (cur / dur) * 100 : 0;
+        $('tvPlayedFill').style.width = `${pct.toFixed(2)}%`;
+        $('tvThumb').style.left = `${pct.toFixed(2)}%`;
+        $('tvElapsed').textContent = formatTime(cur);
       }
     }
   });
@@ -382,7 +405,13 @@
   videoEl.addEventListener('pause', () => {
     if (videoHasStarted && !videoEl.ended) {
       hideBlockingCurtains();
-      renderHudState({ playerState: 'PAUSED', prebuffering: false, switching: false });
+      const trueTime = currentSeekOffset + (videoEl.currentTime || 0);
+      renderHudState({
+        playerState: 'PAUSED',
+        prebuffering: false,
+        switching: false,
+        currentTime: trueTime,
+      });
       sendTelemetry('pause');
     }
   });
@@ -405,9 +434,14 @@
     sendTelemetry('video_error', { code, msg });
   });
 
+  let loggedFirstHud = false;
   context.addCustomMessageListener(NAMESPACE, (event) => {
     const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
     if (data && typeof data === 'object') {
+      if (!loggedFirstHud) {
+        loggedFirstHud = true;
+        sendTelemetry('got_hud', { contentType: `${data.type}:${data.currentTime}/${data.duration}` });
+      }
       if (videoHasStarted && !videoEl.ended && data.type !== 'SPLASH') {
         data.prebuffering = false;
         if (videoEl.paused && videoEl.currentTime > 0) {
@@ -424,6 +458,23 @@
     cast.framework.messages.MessageType.LOAD,
     (loadRequestData) => {
       videoHasStarted = false;
+      const bb = loadRequestData?.media?.customData?.beambox;
+      if (bb) {
+        currentSeekOffset = Number(bb.seekOffset) || 0;
+        renderHudState({
+          type: 'HUD_STATE',
+          playerState: 'BUFFERING',
+          prebuffering: false,
+          title: bb.title || loadRequestData?.media?.metadata?.title || '',
+          currentTime: currentSeekOffset,
+          duration: Number(bb.fullDuration) || Number(loadRequestData?.media?.duration) || 0,
+          bufferedUntil: currentSeekOffset,
+          backdropUrl: bb.backdropUrl || '',
+          logoUrl: bb.logoUrl || '',
+          chapters: bb.chapters || [],
+          qualityBadges: bb.qualityBadges || [],
+        });
+      }
       sendTelemetry('load_request', {
         contentType: loadRequestData?.media?.contentType || '',
         contentId: String(loadRequestData?.media?.contentId || '').slice(0, 80),
@@ -441,5 +492,5 @@
   };
 
   context.start(options);
-  sendTelemetry('receiver_started_v3');
+  sendTelemetry('receiver_started_v4');
 })();
