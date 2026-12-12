@@ -86,8 +86,8 @@ html, body {
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(242, 129, 87, 0.16) 0%,
-    rgba(92, 194, 168, 0.08) 42%,
+    rgba(123, 0, 245, 0.22) 0%,
+    rgba(202, 110, 255, 0.1) 42%,
     transparent 72%
   );
   filter: blur(44px);
@@ -128,7 +128,7 @@ html, body {
 }
 
 .splash-mark {
-  filter: drop-shadow(0 18px 42px rgba(242, 129, 87, 0.34));
+  filter: drop-shadow(0 18px 42px rgba(123, 0, 245, 0.36));
   animation: markFloat 4.6s ease-in-out infinite alternate;
 }
 
@@ -142,6 +142,12 @@ html, body {
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--ink);
+}
+
+.splash-rt {
+  color: #CA6EFF;
+  letter-spacing: 0.01em;
+  margin-left: 1px;
 }
 
 .splash-sub {

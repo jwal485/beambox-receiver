@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BeamBox TV Receiver</title>
-  <link rel="stylesheet" href="./receiver.css?v=4" />
+  <title>Beam RT TV Receiver</title>
+  <link rel="stylesheet" href="./receiver.css?v=5" />
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 </head>
 <body>
@@ -20,20 +20,20 @@
     <div class="splash-beam" aria-hidden="true"></div>
     <div class="splash-center">
       <div class="splash-mark">
-        <svg viewBox="0 0 64 64" width="84" height="84" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="112" height="112" aria-hidden="true">
           <defs>
-            <linearGradient id="bbBg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#F28157" />
-              <stop offset="100%" stop-color="#D95D39" />
-            </linearGradient>
+            <clipPath id="tvBrtScreen1">
+              <rect x="4" y="10" width="42" height="31" rx="9.5" />
+            </clipPath>
           </defs>
-          <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#bbBg)" />
-          <polygon points="24,20 45,32 24,44" fill="#131917" />
-          <path d="M48 22a14 14 0 0 1 0 20" stroke="#131917" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.65" />
+          <rect x="4" y="10" width="42" height="31" rx="9.5" fill="#7B00F5" />
+          <rect x="18" y="22" width="42" height="31" rx="9.5" fill="#CA6EFF" />
+          <rect x="18" y="22" width="42" height="31" rx="9.5" fill="#52009C" clip-path="url(#tvBrtScreen1)" />
+          <path d="M28.2 26.5C28.2 25.45 29.36 24.82 30.24 25.38L38.1 30.38C38.92 30.9 38.92 32.1 38.1 32.62L30.24 37.62C29.36 38.18 28.2 37.55 28.2 36.5V26.5Z" fill="#FFFFFF" />
         </svg>
       </div>
-      <h1 class="splash-wordmark">BeamBox</h1>
-      <p id="splashSubtitle" class="splash-sub">Ready to beam from your PC</p>
+      <h1 class="splash-wordmark">Beam <span class="splash-rt">RT</span></h1>
+      <p id="splashSubtitle" class="splash-sub">Real-time 4K cinema casting</p>
       <div class="splash-pill">
         <span class="splash-dot"></span>
         <span id="splashDeviceLabel">Connected · Waiting for video</span>
@@ -109,6 +109,6 @@
     <button data-demo="clean">6. Clean Auto-Hide</button>
   </div>
 
-  <script src="./receiver.js?v=4"></script>
+  <script src="./receiver.js?v=5"></script>
 </body>
 </html>

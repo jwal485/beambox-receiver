@@ -492,5 +492,5 @@
   };
 
   context.start(options);
-  sendTelemetry('receiver_started_v4');
+  sendTelemetry('receiver_started_v5_beamrt');
 })();
