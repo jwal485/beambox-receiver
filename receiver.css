@@ -1,10 +1,10 @@
 :root {
-  --bg: #0D1210;
-  --coral: #F28157;
-  --mint: #5CC2A8;
-  --mint-bright: #7EE0C7;
-  --ink: #F4F6F2;
-  --ink-muted: rgba(244, 246, 242, 0.72);
+  --bg: #110E19;
+  --coral: #A855F7;
+  --mint: #38D9C0;
+  --mint-bright: #67F0DA;
+  --ink: #F5F2FC;
+  --ink-muted: rgba(245, 242, 252, 0.72);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -69,7 +69,7 @@ html, body {
   display: none;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at 50% 42%, #1C2623 0%, #0D1210 72%);
+  background: radial-gradient(ellipse at 50% 42%, #221936 0%, #110E19 72%);
   pointer-events: none;
 }
 
@@ -522,7 +522,7 @@ html, body {
 
 .tv-played-fill {
   background: var(--coral);
-  box-shadow: 0 0 18px rgba(242, 129, 87, 0.48);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.52);
 }
 
 .tv-thumb {
