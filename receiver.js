@@ -353,7 +353,34 @@
   let activeEpoch = 0;
   let isSeekLoading = false;
   let lastLocalTickAt = 0;
+  let lastWaitingLogAt = 0;
+  let stallNudgeTimer = null;
   let gameModeActive = false;
+
+  const clearStallNudge = () => {
+    if (stallNudgeTimer) {
+      clearTimeout(stallNudgeTimer);
+      stallNudgeTimer = null;
+    }
+  };
+
+  const handleVideoStallEvent = (evtName) => {
+    if (gameModeActive) return;
+    if (!videoHasStarted || isSeekLoading || videoEl.paused || videoEl.ended) return;
+    const now = Date.now();
+    if (now - lastWaitingLogAt >= 5000) {
+      lastWaitingLogAt = now;
+      sendTelemetry(evtName);
+    }
+    if (!stallNudgeTimer) {
+      stallNudgeTimer = setTimeout(() => {
+        stallNudgeTimer = null;
+        if (!gameModeActive && !videoEl.paused && !videoEl.ended && videoEl.readyState >= 2) {
+          videoEl.play().catch(() => {});
+        }
+      }, 4500);
+    }
+  };
 
   const sendTelemetry = (event, detail = {}) => {
     try {
@@ -388,6 +415,7 @@
 
   videoEl.addEventListener('playing', () => {
     if (gameModeActive) return;
+    clearStallNudge();
     videoHasStarted = true;
     isSeekLoading = false;
     hideBlockingCurtains();
@@ -403,6 +431,7 @@
 
   videoEl.addEventListener('timeupdate', () => {
     if (gameModeActive || isSeekLoading) return; // Ignore old-stream ticks while seeking or in Game Mode
+    clearStallNudge();
     if (videoEl.currentTime > 0 && !videoEl.paused) {
       videoHasStarted = true;
       hideBlockingCurtains();
@@ -429,6 +458,7 @@
 
   videoEl.addEventListener('pause', () => {
     if (gameModeActive || isSeekLoading) return;
+    clearStallNudge();
     if (videoHasStarted && !videoEl.ended) {
       hideBlockingCurtains();
       const trueTime = currentSeekOffset + (videoEl.currentTime || 0);
@@ -446,11 +476,17 @@
     if (gameModeActive) return;
     if (videoHasStarted && !isSeekLoading) {
       renderHudState({ playerState: 'BUFFERING', prebuffering: false });
+      handleVideoStallEvent('waiting');
     }
+  });
+
+  videoEl.addEventListener('stalled', () => {
+    handleVideoStallEvent('stalled');
   });
 
   videoEl.addEventListener('ended', () => {
     if (gameModeActive || isSeekLoading) return;
+    clearStallNudge();
     videoHasStarted = false;
     renderHudState({ type: 'SPLASH', playerState: 'IDLE', prebuffering: false, title: '' });
     sendTelemetry('ended');
@@ -976,5 +1012,5 @@
   };
 
   context.start(options);
-  sendTelemetry('receiver_started_v8_beamrt');
+  sendTelemetry('receiver_started_v15_beamrt');
 })();
