@@ -321,41 +321,57 @@
     return;
   }
 
-  // ---- Real Google Cast CAF Receiver Runtime ----
+  // ---- Real Google Cast CAF Receiver Runtime (Direct Native <video> + Custom Cinema HUD) ----
   if (typeof cast === 'undefined' || !cast.framework) {
     return;
   }
 
+  const videoEl = $('tvVideo');
   const context = cast.framework.CastReceiverContext.getInstance();
   const playerManager = context.getPlayerManager();
+  playerManager.setMediaElement(videoEl);
+
+  let videoHasStarted = false;
+
+  const sendTelemetry = (event, detail = {}) => {
+    try {
+      context.sendCustomMessage(NAMESPACE, undefined, {
+        type: 'RECEIVER_LOG',
+        event,
+        videoWidth: videoEl.videoWidth || 0,
+        videoHeight: videoEl.videoHeight || 0,
+        readyState: videoEl.readyState || 0,
+        currentTime: Math.round((videoEl.currentTime || 0) * 10) / 10,
+        paused: Boolean(videoEl.paused),
+        ...detail,
+      });
+    } catch {
+      // ignore if no senders connected
+    }
+  };
 
   const hideBlockingCurtains = () => {
     $('tvSplash').classList.remove('visible');
     $('tvLoading').classList.remove('visible');
   };
 
-  context.addCustomMessageListener(NAMESPACE, (event) => {
-    const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-    if (data && typeof data === 'object') {
-      const cafState = playerManager.getPlayerState?.();
-      if (cafState === 'PLAYING' || cafState === 'PAUSED') {
-        data.prebuffering = false;
-        if (!data.playerState || data.playerState === 'IDLE' || data.playerState === 'BUFFERING') {
-          data.playerState = cafState;
-        }
-      }
-      renderHudState(data);
-    }
+  // Direct HTML5 <video> events — rock-solid on every Android TV / Chromecast!
+  videoEl.addEventListener('loadeddata', () => {
+    videoHasStarted = true;
+    hideBlockingCurtains();
+    sendTelemetry('loadeddata');
   });
 
-  playerManager.addEventListener(cast.framework.events.EventType.PLAYING, () => {
+  videoEl.addEventListener('playing', () => {
+    videoHasStarted = true;
     hideBlockingCurtains();
     renderHudState({ playerState: 'PLAYING', prebuffering: false, switching: false });
+    sendTelemetry('playing');
   });
 
-  playerManager.addEventListener(cast.framework.events.EventType.TIME_UPDATE, () => {
-    const cafState = playerManager.getPlayerState?.();
-    if (cafState === 'PLAYING') {
+  videoEl.addEventListener('timeupdate', () => {
+    if (videoEl.currentTime > 0 && !videoEl.paused) {
+      videoHasStarted = true;
       hideBlockingCurtains();
       if (lastState.prebuffering || lastState.playerState !== 'PLAYING') {
         renderHudState({ playerState: 'PLAYING', prebuffering: false, switching: false });
@@ -363,25 +379,61 @@
     }
   });
 
-  playerManager.addEventListener(cast.framework.events.EventType.PAUSE, () => {
-    hideBlockingCurtains();
-    renderHudState({ playerState: 'PAUSED', prebuffering: false, switching: false });
-  });
-
-  playerManager.addEventListener(cast.framework.events.EventType.BUFFERING, (ev) => {
-    if (ev.isBuffering) {
-      renderHudState({ playerState: 'BUFFERING' });
-    } else if (playerManager.getPlayerState?.() === 'PLAYING') {
+  videoEl.addEventListener('pause', () => {
+    if (videoHasStarted && !videoEl.ended) {
       hideBlockingCurtains();
-      renderHudState({ playerState: 'PLAYING', prebuffering: false, switching: false });
+      renderHudState({ playerState: 'PAUSED', prebuffering: false, switching: false });
+      sendTelemetry('pause');
     }
   });
 
-  playerManager.addEventListener(cast.framework.events.EventType.MEDIA_FINISHED, () => {
-    renderHudState({ type: 'SPLASH', playerState: 'IDLE', prebuffering: false, title: '' });
+  videoEl.addEventListener('waiting', () => {
+    if (videoHasStarted) {
+      renderHudState({ playerState: 'BUFFERING', prebuffering: false });
+    }
   });
 
+  videoEl.addEventListener('ended', () => {
+    videoHasStarted = false;
+    renderHudState({ type: 'SPLASH', playerState: 'IDLE', prebuffering: false, title: '' });
+    sendTelemetry('ended');
+  });
+
+  videoEl.addEventListener('error', () => {
+    const code = videoEl.error?.code || 0;
+    const msg = videoEl.error?.message || '';
+    sendTelemetry('video_error', { code, msg });
+  });
+
+  context.addCustomMessageListener(NAMESPACE, (event) => {
+    const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+    if (data && typeof data === 'object') {
+      if (videoHasStarted && !videoEl.ended && data.type !== 'SPLASH') {
+        data.prebuffering = false;
+        if (videoEl.paused && videoEl.currentTime > 0) {
+          data.playerState = 'PAUSED';
+        } else if (!videoEl.paused && videoEl.readyState >= 2) {
+          data.playerState = 'PLAYING';
+        }
+      }
+      renderHudState(data);
+    }
+  });
+
+  playerManager.setMessageInterceptor(
+    cast.framework.messages.MessageType.LOAD,
+    (loadRequestData) => {
+      videoHasStarted = false;
+      sendTelemetry('load_request', {
+        contentType: loadRequestData?.media?.contentType || '',
+        contentId: String(loadRequestData?.media?.contentId || '').slice(0, 80),
+      });
+      return loadRequestData;
+    }
+  );
+
   const options = new cast.framework.CastReceiverOptions();
+  options.mediaElement = videoEl;
   options.disableIdleTimeout = false;
   options.maxInactivity = 3600;
   options.customNamespaces = {
@@ -389,4 +441,5 @@
   };
 
   context.start(options);
+  sendTelemetry('receiver_started_v3');
 })();

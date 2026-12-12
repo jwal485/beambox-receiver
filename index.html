@@ -4,21 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>BeamBox TV Receiver</title>
-  <link rel="stylesheet" href="./receiver.css?v=2" />
-  <script>
-    if (!new URLSearchParams(location.search).has('demo')) {
-      document.write('<script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"><\/script>');
-    }
-  </script>
+  <link rel="stylesheet" href="./receiver.css?v=3" />
+  <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 </head>
 <body>
-  <!-- Native Google Cast Video Surface (default Google HUD is hidden; BeamBox owns the cinema HUD) -->
-  <cast-media-player id="castMediaPlayer"></cast-media-player>
+  <!-- Direct Native Video Element (ZERO Google default timeline, ZERO Google default splash!) -->
+  <video id="tvVideo" class="tv-video" autoplay playsinline></video>
 
   <!-- Demo Backdrop (only used in ?demo=1 browser preview) -->
   <div id="demoVideoStage" class="demo-video-stage" aria-hidden="true"></div>
 
-  <!-- 1. Branded Animated BeamBox TV Splash Screen (shown on connect & idle) -->
+  <!-- 1. Branded Animated BeamBox TV Splash Screen (shown ONLY on connect & idle) -->
   <section id="tvSplash" class="tv-splash visible" aria-label="BeamBox Ready">
     <div class="splash-aura" aria-hidden="true"></div>
     <div class="splash-beam" aria-hidden="true"></div>
@@ -45,7 +41,7 @@
     </div>
   </section>
 
-  <!-- 2. Loading / Prebuffering Artwork Curtain -->
+  <!-- 2. Loading / Prebuffering Artwork Curtain (auto-vanishes the instant video frames arrive) -->
   <section id="tvLoading" class="tv-loading" aria-live="polite">
     <div id="loadingBackdrop" class="loading-backdrop"></div>
     <div class="loading-content">
@@ -58,15 +54,15 @@
     </div>
   </section>
 
-  <!-- 3. Seamless Hot-Swap Pill (shown cleanly in corner when Enhance / Frame Gen updates live) -->
+  <!-- 3. Seamless Hot-Swap Pill -->
   <div id="tvSwitchPill" class="tv-switch-pill" aria-live="polite">
     <span class="tv-spinner sm"></span>
     <span id="tvSwitchLabel">Updating GPU stream...</span>
   </div>
 
-  <!-- 4. Custom BeamBox On-TV Cinema HUD (auto-hides cleanly during playback!) -->
+  <!-- 4. Custom BeamBox On-TV Cinema HUD (auto-hides cleanly after 4s of playback!) -->
   <section id="tvHud" class="tv-hud" aria-label="Playback Controls Overlay">
-    <!-- Top: Pause X-Ray Cast Strip (only shown while paused when cast info is loaded) -->
+    <!-- Top: Pause X-Ray Cast Strip -->
     <div id="tvXrayBar" class="tv-xray-bar">
       <div class="tv-xray-head">
         <span class="tv-xray-badge">X-Ray</span>
@@ -113,6 +109,6 @@
     <button data-demo="clean">6. Clean Auto-Hide</button>
   </div>
 
-  <script src="./receiver.js?v=2"></script>
+  <script src="./receiver.js?v=3"></script>
 </body>
 </html>

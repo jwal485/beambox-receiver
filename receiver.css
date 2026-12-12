@@ -24,22 +24,23 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Native Cast Player — hide Google's default built-in UI completely so BeamBox HUD owns the screen */
-cast-media-player {
+/* Direct Native Video Surface — 100% pure hardware video, ZERO Google built-in UI! */
+.tv-video {
   position: fixed;
   inset: 0;
   z-index: 1;
   display: block;
   width: 100vw;
   height: 100vh;
-  --background-color: #000000;
-  --splash-image: none;
-  --logo-image: none;
-  --watermark-image: none;
-  --progress-color: transparent;
-  --buffering-color: transparent;
-  --playback-logo-image: none;
-  --theme-hue: 0deg;
+  background: #000000;
+  object-fit: contain;
+}
+
+.tv-video::cue {
+  background-color: rgba(0, 0, 0, 0.68);
+  color: #ffffff;
+  font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
 }
 
 .demo-video-stage {
