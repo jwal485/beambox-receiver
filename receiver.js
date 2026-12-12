@@ -469,6 +469,53 @@
   let lastPadSentAt = 0;
 
   const gameVideoEl = $('gameVideo');
+  let gameVideoListenersBound = false;
+
+  function tryPlayGameVideo() {
+    if (!gameVideoEl || !gameModeActive) return;
+    gameVideoEl.play().catch((err) => {
+      sendTelemetry('game_play_muted_fallback', { msg: err?.message || String(err) });
+      try {
+        gameVideoEl.muted = true;
+      } catch {}
+      gameVideoEl.play().catch((err2) => {
+        sendTelemetry('game_play_error', { msg: err2?.message || String(err2) });
+      });
+    });
+  }
+
+  function ensureGameVideoListeners() {
+    if (!gameVideoEl || gameVideoListenersBound) return;
+    gameVideoListenersBound = true;
+    gameVideoEl.addEventListener('loadeddata', () => {
+      if (!gameModeActive) return;
+      sendTelemetry('game_video_loaded', {
+        contentType: `${gameVideoEl.videoWidth || 0}x${gameVideoEl.videoHeight || 0}`,
+      });
+    });
+    gameVideoEl.addEventListener('playing', () => {
+      if (!gameModeActive) return;
+      if (gameVideoEl.muted) {
+        try {
+          gameVideoEl.muted = false;
+        } catch {}
+      }
+      sendTelemetry('game_video_playing', {
+        contentType: `${gameVideoEl.videoWidth || 0}x${gameVideoEl.videoHeight || 0}`,
+      });
+    });
+    gameVideoEl.addEventListener('resize', () => {
+      if (!gameModeActive) return;
+      sendTelemetry('game_video_resize', {
+        contentType: `${gameVideoEl.videoWidth || 0}x${gameVideoEl.videoHeight || 0}`,
+      });
+    });
+    gameVideoEl.addEventListener('error', () => {
+      const code = gameVideoEl.error?.code || 0;
+      const msg = gameVideoEl.error?.message || '';
+      sendTelemetry('game_video_error', { code, msg });
+    });
+  }
 
   function flashGamePill(text, durationMs = 3500) {
     const pill = $('gamePill');
@@ -584,7 +631,9 @@
     if (gameVideoEl) {
       gameVideoEl.classList.remove('visible');
       gameVideoEl.srcObject = null;
+      gameVideoEl.muted = false;
     }
+    videoEl?.classList.remove('game-hidden');
     $('gamePill')?.classList.remove('visible');
     if (notifySender) {
       try {
@@ -595,11 +644,16 @@
 
   async function startGameMode(cfg = {}) {
     stopGameMode(false);
+    ensureGameVideoListeners();
     gameModeActive = true;
     hideBlockingCurtains();
     $('tvHud')?.classList.remove('visible');
     $('tvSwitchPill')?.classList.remove('visible');
-    gameVideoEl?.classList.add('visible');
+    videoEl?.classList.add('game-hidden');
+    if (gameVideoEl) {
+      gameVideoEl.muted = false;
+      gameVideoEl.classList.add('visible');
+    }
     flashGamePill(`Beam RT Game · ${cfg.width || 1920}×${cfg.height || 1080} @ ${cfg.fps || 60}fps`, 0);
 
     try {
@@ -624,17 +678,28 @@
           event.receiver.jitterBufferTarget = 0;
         } catch {}
       }
+      sendTelemetry('game_track', { contentType: event.track?.kind || 'unknown' });
       if (gameVideoEl && event.streams && event.streams[0]) {
         gameVideoEl.srcObject = event.streams[0];
-        gameVideoEl.play().catch(() => {});
+        tryPlayGameVideo();
       } else if (gameVideoEl && event.track) {
         if (!gameVideoEl.srcObject) {
           gameVideoEl.srcObject = new MediaStream();
         }
         gameVideoEl.srcObject.addTrack(event.track);
-        gameVideoEl.play().catch(() => {});
+        tryPlayGameVideo();
       }
       flashGamePill('Beam RT Game · Live (Hold LB+RB+Back for Mouse Mode)', 4200);
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      sendTelemetry('game_ice_state', { contentType: pc.iceConnectionState });
+      if (!gameModeActive) return;
+      if (pc.iceConnectionState === 'failed') {
+        flashGamePill('Game Stream Network Blocked — Run Auto-Fix in Settings', 5000);
+      } else if (pc.iceConnectionState === 'disconnected') {
+        flashGamePill('Game Stream Reconnecting...', 3000);
+      }
     };
 
     pc.onconnectionstatechange = () => {
@@ -651,7 +716,7 @@
 
     if (pc.iceGatheringState !== 'complete') {
       await new Promise((resolve) => {
-        const timer = setTimeout(resolve, 600);
+        const timer = setTimeout(resolve, 900);
         const onState = () => {
           if (pc.iceGatheringState === 'complete') {
             clearTimeout(timer);

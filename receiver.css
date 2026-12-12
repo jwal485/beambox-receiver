@@ -36,6 +36,10 @@ html, body {
   object-fit: contain;
 }
 
+.tv-video.game-hidden {
+  display: none !important;
+}
+
 .tv-video::cue {
   background-color: rgba(0, 0, 0, 0.68);
   color: #ffffff;
@@ -577,7 +581,7 @@ html, body {
   display: none;
   width: 100vw;
   height: 100vh;
-  background: #07050C;
+  background: transparent !important;
   object-fit: contain;
 }
 
