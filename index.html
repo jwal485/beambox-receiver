@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BeamBox TV Receiver</title>
+  <link rel="stylesheet" href="./receiver.css" />
+  <script>
+    if (!new URLSearchParams(location.search).has('demo')) {
+      document.write('<script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"><\/script>');
+    }
+  </script>
+</head>
+<body>
+  <!-- Native Google Cast Video Surface (default Google HUD is hidden; BeamBox owns the cinema HUD) -->
+  <cast-media-player id="castMediaPlayer"></cast-media-player>
+
+  <!-- Demo Backdrop (only used in ?demo=1 browser preview) -->
+  <div id="demoVideoStage" class="demo-video-stage" aria-hidden="true"></div>
+
+  <!-- 1. Branded Animated BeamBox TV Splash Screen (shown on connect & idle) -->
+  <section id="tvSplash" class="tv-splash visible" aria-label="BeamBox Ready">
+    <div class="splash-aura" aria-hidden="true"></div>
+    <div class="splash-beam" aria-hidden="true"></div>
+    <div class="splash-center">
+      <div class="splash-mark">
+        <svg viewBox="0 0 64 64" width="84" height="84" aria-hidden="true">
+          <defs>
+            <linearGradient id="bbBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#F28157" />
+              <stop offset="100%" stop-color="#D95D39" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#bbBg)" />
+          <polygon points="24,20 45,32 24,44" fill="#131917" />
+          <path d="M48 22a14 14 0 0 1 0 20" stroke="#131917" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.65" />
+        </svg>
+      </div>
+      <h1 class="splash-wordmark">BeamBox</h1>
+      <p id="splashSubtitle" class="splash-sub">Ready to beam from your PC</p>
+      <div class="splash-pill">
+        <span class="splash-dot"></span>
+        <span id="splashDeviceLabel">Connected · Waiting for video</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Loading / Prebuffering Artwork Curtain -->
+  <section id="tvLoading" class="tv-loading" aria-live="polite">
+    <div id="loadingBackdrop" class="loading-backdrop"></div>
+    <div class="loading-content">
+      <img id="loadingLogo" class="hud-logo" alt="" />
+      <h2 id="loadingTitle" class="loading-title">Loading video...</h2>
+      <div class="loading-spinner-row">
+        <span class="tv-spinner"></span>
+        <span id="loadingSub" class="loading-sub">Preparing GPU stream...</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Seamless Hot-Swap Pill (shown cleanly in corner when Enhance / Frame Gen updates live) -->
+  <div id="tvSwitchPill" class="tv-switch-pill" aria-live="polite">
+    <span class="tv-spinner sm"></span>
+    <span id="tvSwitchLabel">Updating GPU stream...</span>
+  </div>
+
+  <!-- 4. Custom BeamBox On-TV Cinema HUD (auto-hides cleanly during playback!) -->
+  <section id="tvHud" class="tv-hud" aria-label="Playback Controls Overlay">
+    <!-- Top: Pause X-Ray Cast Strip (only shown while paused when cast info is loaded) -->
+    <div id="tvXrayBar" class="tv-xray-bar">
+      <div class="tv-xray-head">
+        <span class="tv-xray-badge">X-Ray</span>
+        <span id="tvXrayRating" class="tv-xray-rating"></span>
+        <span id="tvXrayEp" class="tv-xray-ep"></span>
+      </div>
+      <div id="tvXrayCast" class="tv-xray-cast"></div>
+    </div>
+
+    <!-- Bottom: Official Studio Logo + True Dual Timeline & Buffer Bar -->
+    <div class="tv-hud-bottom">
+      <div class="tv-meta-row">
+        <div class="tv-title-group">
+          <img id="hudLogo" class="hud-logo" alt="" />
+          <h2 id="hudTitle" class="hud-title"></h2>
+        </div>
+        <div id="hudBadges" class="tv-badges"></div>
+      </div>
+
+      <div class="tv-timeline-wrap">
+        <div class="tv-track">
+          <div id="tvBufferFill" class="tv-buffer-fill"></div>
+          <div id="tvPlayedFill" class="tv-played-fill"></div>
+          <div id="tvChapterTicks" class="tv-chapter-ticks"></div>
+          <div id="tvThumb" class="tv-thumb"></div>
+        </div>
+        <div class="tv-time-row">
+          <span id="tvElapsed" class="tv-time-cur">00:00</span>
+          <span id="tvStatusCenter" class="tv-status-center"></span>
+          <span id="tvDuration" class="tv-time-dur">00:00</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Browser Preview Bar (ONLY visible when ?demo=1 is passed) -->
+  <div id="demoBar" class="demo-bar" style="display:none;">
+    <span class="demo-tag">TV Preview Mode</span>
+    <button data-demo="splash">1. Splash Screen</button>
+    <button data-demo="loading">2. Loading Art</button>
+    <button data-demo="playing">3. Playing HUD</button>
+    <button data-demo="paused">4. Paused + X-Ray</button>
+    <button data-demo="switching">5. 4K Hot-Swap</button>
+    <button data-demo="clean">6. Clean Auto-Hide</button>
+  </div>
+
+  <script src="./receiver.js"></script>
+</body>
+</html>
