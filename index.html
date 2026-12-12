@@ -4,12 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Beam RT TV Receiver</title>
-  <link rel="stylesheet" href="./receiver.css?v=8" />
+  <link rel="stylesheet" href="./receiver.css?v=9" />
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 </head>
 <body>
   <!-- Direct Native Video Element (ZERO Google default timeline, ZERO Google default splash!) -->
   <video id="tvVideo" class="tv-video" autoplay playsinline></video>
+
+  <!-- Low-Latency WebRTC Game Stream Video Surface -->
+  <video id="gameVideo" class="game-video" autoplay playsinline></video>
+  <div id="gamePill" class="game-pill" aria-live="polite">
+    <span class="game-pill-dot"></span>
+    <span id="gamePillText">Beam RT Game · Connecting...</span>
+  </div>
 
   <!-- Demo Backdrop (only used in ?demo=1 browser preview) -->
   <div id="demoVideoStage" class="demo-video-stage" aria-hidden="true"></div>
@@ -108,8 +115,9 @@
     <button data-demo="paused">4. Paused + X-Ray</button>
     <button data-demo="switching">5. 4K Hot-Swap</button>
     <button data-demo="clean">6. Clean Auto-Hide</button>
+    <button data-demo="game">7. Game Mode</button>
   </div>
 
-  <script src="./receiver.js?v=8"></script>
+  <script src="./receiver.js?v=9"></script>
 </body>
 </html>

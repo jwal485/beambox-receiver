@@ -566,3 +566,56 @@ html, body {
   background: var(--coral);
   color: #141917;
 }
+
+/* =========================================================================
+   5. Low-Latency WebRTC Game Stream Overlay
+   ========================================================================= */
+.game-video {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  width: 100vw;
+  height: 100vh;
+  background: #07050C;
+  object-fit: contain;
+}
+
+.game-video.visible {
+  display: block;
+}
+
+.game-pill {
+  position: fixed;
+  top: 4vh;
+  left: 50%;
+  transform: translateX(-50%) translateY(-16px);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(18, 12, 30, 0.9);
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  font-size: clamp(14px, 1.25vw, 18px);
+  font-weight: 700;
+  color: #FAF6FF;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out);
+}
+
+.game-pill.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.game-pill-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 12px var(--mint);
+}

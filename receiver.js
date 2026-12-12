@@ -312,10 +312,20 @@
         });
       } else if (mode === 'clean') {
         stage.classList.add('visible');
+        $('gameVideo')?.classList.remove('visible');
+        $('gamePill')?.classList.remove('visible');
         $('tvSplash').classList.remove('visible');
         $('tvLoading').classList.remove('visible');
         $('tvHud').classList.remove('visible');
         $('tvSwitchPill').classList.remove('visible');
+      } else if (mode === 'game') {
+        stage.classList.add('visible');
+        $('tvSplash').classList.remove('visible');
+        $('tvLoading').classList.remove('visible');
+        $('tvHud').classList.remove('visible');
+        $('tvSwitchPill').classList.remove('visible');
+        $('gamePillText').textContent = 'Beam RT Game · 1080p 60fps · Controller Ready';
+        $('gamePill').classList.add('visible');
       }
     };
 
@@ -448,10 +458,252 @@
     sendTelemetry('video_error', { code, msg });
   });
 
+  let gameModeActive = false;
+  let gamePc = null;
+  let gameDc = null;
+  let gameClientId = `tv_${Math.random().toString(36).slice(2, 8)}`;
+  let gamePillTimer = null;
+  let gamepadRaf = null;
+  let gamepadSeq = 0;
+  let lastPadSig = '';
+  let lastPadSentAt = 0;
+
+  const gameVideoEl = $('gameVideo');
+
+  function flashGamePill(text, durationMs = 3500) {
+    const pill = $('gamePill');
+    const txt = $('gamePillText');
+    if (!pill || !txt) return;
+    txt.textContent = text;
+    pill.classList.add('visible');
+    clearTimeout(gamePillTimer);
+    if (durationMs > 0) {
+      gamePillTimer = setTimeout(() => {
+        pill.classList.remove('visible');
+      }, durationMs);
+    }
+  }
+
+  function packGamepadBinary(gp, seqNum) {
+    const buf = new ArrayBuffer(18);
+    const dv = new DataView(buf);
+    let mask = 0;
+    const btns = gp.buttons || [];
+    for (let i = 0; i < Math.min(31, btns.length); i += 1) {
+      if (btns[i]?.pressed || btns[i]?.value > 0.5) mask |= 1 << i;
+    }
+    const ax = gp.axes || [];
+    const clampI16 = (v) => Math.max(-32767, Math.min(32767, Math.round((Number(v) || 0) * 32767)));
+    const clampU8 = (v) => Math.max(0, Math.min(255, Math.round((Number(v) || 0) * 255)));
+
+    dv.setUint16(0, seqNum & 0xffff, true);
+    dv.setUint32(2, mask >>> 0, true);
+    dv.setInt16(6, clampI16(ax[0]), true);
+    dv.setInt16(8, clampI16(ax[1]), true);
+    dv.setInt16(10, clampI16(ax[2]), true);
+    dv.setInt16(12, clampI16(ax[3]), true);
+    dv.setUint8(14, clampU8(btns[6]?.value));
+    dv.setUint8(15, clampU8(btns[7]?.value));
+    dv.setUint8(16, gp.index || 0);
+    dv.setUint8(17, 1);
+    return buf;
+  }
+
+  function pollGamepadLoop() {
+    if (!gameModeActive) {
+      gamepadRaf = null;
+      return;
+    }
+    if (gameDc && gameDc.readyState === 'open' && typeof navigator.getGamepads === 'function') {
+      const pads = navigator.getGamepads();
+      let activePad = null;
+      for (let i = 0; i < pads.length; i += 1) {
+        if (pads[i] && pads[i].connected) {
+          activePad = pads[i];
+          break;
+        }
+      }
+      if (activePad) {
+        const buf = packGamepadBinary(activePad, ++gamepadSeq);
+        const dv = new DataView(buf);
+        const sig = `${dv.getUint32(2, true)}|${dv.getInt16(6, true)}|${dv.getInt16(8, true)}|${dv.getInt16(10, true)}|${dv.getInt16(12, true)}|${dv.getUint8(14)}|${dv.getUint8(15)}`;
+        const now = performance.now();
+        if (sig !== lastPadSig || now - lastPadSentAt >= 200) {
+          lastPadSig = sig;
+          lastPadSentAt = now;
+          try {
+            gameDc.send(buf);
+          } catch {
+            // ignore transient closed channel
+          }
+        }
+      }
+    }
+    gamepadRaf = requestAnimationFrame(pollGamepadLoop);
+  }
+
+  function handleGameKey(e, down) {
+    if (!gameModeActive || !gameDc || gameDc.readyState !== 'open') return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Backspace', 'Escape'].includes(e.key)) {
+      try {
+        gameDc.send(JSON.stringify({ t: 'key', code: e.key, down }));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  window.addEventListener('keydown', (e) => handleGameKey(e, true));
+  window.addEventListener('keyup', (e) => handleGameKey(e, false));
+  window.addEventListener('gamepadconnected', (e) => {
+    if (gameModeActive) {
+      flashGamePill(`Controller Connected: ${e.gamepad?.id?.slice(0, 32) || 'Gamepad'}`, 3200);
+    }
+  });
+  window.addEventListener('gamepaddisconnected', () => {
+    if (gameModeActive) {
+      flashGamePill('Controller Disconnected — Use Phone Bridge at /play', 3500);
+    }
+  });
+
+  function stopGameMode(notifySender = false) {
+    gameModeActive = false;
+    if (gamepadRaf) {
+      cancelAnimationFrame(gamepadRaf);
+      gamepadRaf = null;
+    }
+    lastPadSig = '';
+    try {
+      gameDc?.close();
+    } catch {}
+    try {
+      gamePc?.close();
+    } catch {}
+    gameDc = null;
+    gamePc = null;
+    if (gameVideoEl) {
+      gameVideoEl.classList.remove('visible');
+      gameVideoEl.srcObject = null;
+    }
+    $('gamePill')?.classList.remove('visible');
+    if (notifySender) {
+      try {
+        context.sendCustomMessage(NAMESPACE, undefined, { type: 'GAME_STOPPED' });
+      } catch {}
+    }
+  }
+
+  async function startGameMode(cfg = {}) {
+    stopGameMode(false);
+    gameModeActive = true;
+    hideBlockingCurtains();
+    $('tvHud')?.classList.remove('visible');
+    $('tvSwitchPill')?.classList.remove('visible');
+    gameVideoEl?.classList.add('visible');
+    flashGamePill(`Beam RT Game · ${cfg.width || 1920}×${cfg.height || 1080} @ ${cfg.fps || 60}fps`, 0);
+
+    try {
+      videoEl.pause();
+    } catch {}
+
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    gamePc = pc;
+    pc.addTransceiver('video', { direction: 'recvonly' });
+    pc.addTransceiver('audio', { direction: 'recvonly' });
+
+    const dc = pc.createDataChannel('gamepad', { ordered: false, maxRetransmits: 0 });
+    dc.binaryType = 'arraybuffer';
+    gameDc = dc;
+    dc.onopen = () => {
+      if (!gamepadRaf) pollGamepadLoop();
+    };
+
+    pc.ontrack = (event) => {
+      if (event.receiver && 'jitterBufferTarget' in event.receiver) {
+        try {
+          event.receiver.jitterBufferTarget = 0;
+        } catch {}
+      }
+      if (gameVideoEl && event.streams && event.streams[0]) {
+        gameVideoEl.srcObject = event.streams[0];
+        gameVideoEl.play().catch(() => {});
+      } else if (gameVideoEl && event.track) {
+        if (!gameVideoEl.srcObject) {
+          gameVideoEl.srcObject = new MediaStream();
+        }
+        gameVideoEl.srcObject.addTrack(event.track);
+        gameVideoEl.play().catch(() => {});
+      }
+      flashGamePill('Beam RT Game · Live (Hold LB+RB+Back for Mouse Mode)', 4200);
+    };
+
+    pc.onconnectionstatechange = () => {
+      sendTelemetry('game_rtc_state', { contentType: pc.connectionState });
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (gameModeActive) {
+          flashGamePill('Game Stream Ended', 2500);
+        }
+      }
+    };
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+
+    if (pc.iceGatheringState !== 'complete') {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 600);
+        const onState = () => {
+          if (pc.iceGatheringState === 'complete') {
+            clearTimeout(timer);
+            pc.removeEventListener('icegatheringstatechange', onState);
+            resolve();
+          }
+        };
+        pc.addEventListener('icegatheringstatechange', onState);
+      });
+    }
+
+    context.sendCustomMessage(NAMESPACE, undefined, {
+      type: 'GAME_OFFER',
+      clientId: gameClientId,
+      sdp: pc.localDescription?.sdp || offer.sdp,
+    });
+    if (!gamepadRaf) pollGamepadLoop();
+  }
+
   let loggedFirstHud = false;
   context.addCustomMessageListener(NAMESPACE, (event) => {
     const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
     if (data && typeof data === 'object') {
+      if (data.type === 'GAME_START') {
+        startGameMode(data).catch((err) => {
+          sendTelemetry('game_error', { msg: err?.message || String(err) });
+          flashGamePill(`Game Error: ${err?.message || 'WebRTC failed'}`, 4000);
+        });
+        return;
+      }
+      if (data.type === 'GAME_ANSWER' && data.sdp && gamePc) {
+        gamePc.setRemoteDescription({ type: 'answer', sdp: data.sdp }).catch((err) => {
+          flashGamePill(`SDP Error: ${err?.message || 'Answer failed'}`, 4000);
+        });
+        return;
+      }
+      if (data.type === 'GAME_STOP') {
+        stopGameMode(false);
+        renderHudState({ type: 'SPLASH', playerState: 'IDLE', prebuffering: false, title: '' });
+        return;
+      }
+      if (data.type === 'GAME_TOAST' && data.text) {
+        flashGamePill(data.text, 2800);
+        return;
+      }
+      if (data.type === 'GAME_ERROR' && data.message) {
+        flashGamePill(`Game Error: ${data.message}`, 4000);
+        return;
+      }
+      if (gameModeActive) {
+        return; // Block cinema HUD / splash updates from covering active Game Mode
+      }
       if (!loggedFirstHud) {
         loggedFirstHud = true;
         sendTelemetry('got_hud', { contentType: `${data.type}:${data.currentTime}/${data.duration}` });
@@ -501,6 +753,9 @@
   playerManager.setMessageInterceptor(
     cast.framework.messages.MessageType.LOAD,
     (loadRequestData) => {
+      if (gameModeActive) {
+        stopGameMode(false);
+      }
       videoHasStarted = false;
       isSeekLoading = true;
       const bb = loadRequestData?.media?.customData?.beambox;
