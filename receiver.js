@@ -146,8 +146,12 @@
 
     const displayTitle = cleanTitle(lastState.title);
 
-    // Loading / prebuffer curtain
-    const showLoading = Boolean(lastState.prebuffering && !msg.switching);
+    // Loading / prebuffer curtain — NEVER cover active playback or paused video!
+    const isActivelyPlayingOrPaused =
+      lastState.playerState === 'PLAYING' || lastState.playerState === 'PAUSED';
+    const showLoading = Boolean(
+      lastState.prebuffering && !msg.switching && !isActivelyPlayingOrPaused
+    );
     $('tvLoading').classList.toggle('visible', showLoading);
     if (showLoading) {
       if (lastState.backdropUrl) {
@@ -325,27 +329,56 @@
   const context = cast.framework.CastReceiverContext.getInstance();
   const playerManager = context.getPlayerManager();
 
+  const hideBlockingCurtains = () => {
+    $('tvSplash').classList.remove('visible');
+    $('tvLoading').classList.remove('visible');
+  };
+
   context.addCustomMessageListener(NAMESPACE, (event) => {
     const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
     if (data && typeof data === 'object') {
+      const cafState = playerManager.getPlayerState?.();
+      if (cafState === 'PLAYING' || cafState === 'PAUSED') {
+        data.prebuffering = false;
+        if (!data.playerState || data.playerState === 'IDLE' || data.playerState === 'BUFFERING') {
+          data.playerState = cafState;
+        }
+      }
       renderHudState(data);
     }
   });
 
   playerManager.addEventListener(cast.framework.events.EventType.PLAYING, () => {
+    hideBlockingCurtains();
     renderHudState({ playerState: 'PLAYING', prebuffering: false, switching: false });
   });
 
+  playerManager.addEventListener(cast.framework.events.EventType.TIME_UPDATE, () => {
+    const cafState = playerManager.getPlayerState?.();
+    if (cafState === 'PLAYING') {
+      hideBlockingCurtains();
+      if (lastState.prebuffering || lastState.playerState !== 'PLAYING') {
+        renderHudState({ playerState: 'PLAYING', prebuffering: false, switching: false });
+      }
+    }
+  });
+
   playerManager.addEventListener(cast.framework.events.EventType.PAUSE, () => {
-    renderHudState({ playerState: 'PAUSED' });
+    hideBlockingCurtains();
+    renderHudState({ playerState: 'PAUSED', prebuffering: false, switching: false });
   });
 
   playerManager.addEventListener(cast.framework.events.EventType.BUFFERING, (ev) => {
-    if (ev.isBuffering) renderHudState({ playerState: 'BUFFERING' });
+    if (ev.isBuffering) {
+      renderHudState({ playerState: 'BUFFERING' });
+    } else if (playerManager.getPlayerState?.() === 'PLAYING') {
+      hideBlockingCurtains();
+      renderHudState({ playerState: 'PLAYING', prebuffering: false, switching: false });
+    }
   });
 
   playerManager.addEventListener(cast.framework.events.EventType.MEDIA_FINISHED, () => {
-    renderHudState({ type: 'SPLASH', playerState: 'IDLE', title: '' });
+    renderHudState({ type: 'SPLASH', playerState: 'IDLE', prebuffering: false, title: '' });
   });
 
   const options = new cast.framework.CastReceiverOptions();
