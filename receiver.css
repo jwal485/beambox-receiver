@@ -342,37 +342,47 @@ html, body {
   white-space: nowrap;
 }
 
-/* Bottom Cinema Timeline & Studio Logo */
+/* Bottom Cinema Timeline & Brand Watermark (matches approved TV comp) */
 .tv-hud-bottom {
   margin-top: auto;
-  padding: 5vh 5vw 5vh;
-  background: linear-gradient(to top, rgba(10, 14, 12, 0.92) 0%, rgba(10, 14, 12, 0.55) 60%, transparent 100%);
+  padding: 8vh 4.5vw 4.2vh;
+  background: linear-gradient(
+    to top,
+    rgba(6, 6, 12, 0.86) 0%,
+    rgba(6, 6, 12, 0.48) 56%,
+    transparent 100%
+  );
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
 
-.tv-badge {
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(20, 26, 24, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  font-size: clamp(12px, 1.15vw, 16px);
-  font-weight: 700;
-  color: var(--ink);
-}
-
 .tv-meta-row {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 28px;
+}
+
+.tv-left-group {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.tv-state-icon {
+  display: grid;
+  place-items: center;
+  color: #FFFFFF;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.55));
 }
 
 .tv-title-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -391,45 +401,43 @@ html, body {
 }
 
 .hud-title {
-  font-size: clamp(28px, 3.2vw, 46px);
+  font-size: clamp(28px, 3vw, 44px);
   font-weight: 800;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.72);
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
+  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.65);
   line-height: 1.08;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.tv-badges {
-  display: flex;
+.hud-subtitle {
+  font-size: clamp(16px, 1.55vw, 22px);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-brand-watermark {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 12px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 14px rgba(0, 0, 0, 0.6));
 }
 
-.tv-badge {
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  font-size: clamp(12px, 1.15vw, 16px);
-  font-weight: 700;
-  color: var(--ink);
+.tv-brand-watermark span {
+  font-size: clamp(22px, 2.2vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
 }
 
-.tv-badge.coral {
-  background: rgba(242, 129, 87, 0.24);
-  border-color: rgba(242, 129, 87, 0.45);
-  color: #FFC0A8;
-}
-
-.tv-badge.mint {
-  background: rgba(92, 194, 168, 0.22);
-  border-color: rgba(92, 194, 168, 0.45);
-  color: var(--mint-bright);
-}
-
-/* Dual Timeline Track (Played Coral + Buffered Mint + Chapter Ticks) */
+/* Sleek Violet Timeline Bar (no bulky thumb circle — ultra-clean cinema bar!) */
 .tv-timeline-wrap {
   display: flex;
   flex-direction: column;
@@ -439,10 +447,10 @@ html, body {
 .tv-track {
   position: relative;
   width: 100%;
-  height: 10px;
+  height: 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  overflow: visible;
+  background: rgba(255, 255, 255, 0.3);
+  overflow: hidden;
 }
 
 .tv-buffer-fill,
@@ -457,13 +465,12 @@ html, body {
 }
 
 .tv-buffer-fill {
-  background: var(--mint);
-  opacity: 0.78;
+  background: rgba(255, 255, 255, 0.45);
 }
 
 .tv-played-fill {
-  background: var(--coral);
-  box-shadow: 0 0 18px rgba(168, 85, 247, 0.52);
+  background: linear-gradient(90deg, #7B00F5 0%, #9E4BFF 100%);
+  box-shadow: 0 0 16px rgba(139, 61, 255, 0.6);
 }
 
 .tv-thumb {

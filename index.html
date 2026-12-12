@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Beam RT TV Receiver</title>
-  <link rel="stylesheet" href="./receiver.css?v=7" />
+  <link rel="stylesheet" href="./receiver.css?v=8" />
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 </head>
 <body>
@@ -14,7 +14,7 @@
   <!-- Demo Backdrop (only used in ?demo=1 browser preview) -->
   <div id="demoVideoStage" class="demo-video-stage" aria-hidden="true"></div>
 
-  <!-- 1. Branded Animated Beam RT TV Splash Screen (shown ONLY on connect & idle) -->
+  <!-- 1. Branded Full-Bleed Beam RT TV Splash Screen (shown ONLY on connect & idle) -->
   <section id="tvSplash" class="tv-splash visible" aria-label="Beam RT Ready">
     <div class="splash-art" aria-hidden="true"></div>
     <div class="splash-footer">
@@ -25,7 +25,7 @@
     </div>
   </section>
 
-  <!-- 2. Loading / Prebuffering Artwork Curtain (auto-vanishes the instant video frames arrive) -->
+  <!-- 2. Loading / Prebuffering Artwork Curtain -->
   <section id="tvLoading" class="tv-loading" aria-live="polite">
     <div id="loadingBackdrop" class="loading-backdrop"></div>
     <div class="loading-content">
@@ -33,20 +33,20 @@
       <h2 id="loadingTitle" class="loading-title">Loading video...</h2>
       <div class="loading-spinner-row">
         <span class="tv-spinner"></span>
-        <span id="loadingSub" class="loading-sub">Preparing GPU stream...</span>
+        <span id="loadingSub" class="loading-sub">Preparing stream...</span>
       </div>
     </div>
   </section>
 
-  <!-- 3. Seamless Hot-Swap Pill -->
+  <!-- 3. Seamless Hot-Swap Corner Pill -->
   <div id="tvSwitchPill" class="tv-switch-pill" aria-live="polite">
     <span class="tv-spinner sm"></span>
     <span id="tvSwitchLabel">Updating GPU stream...</span>
   </div>
 
-  <!-- 4. Custom BeamBox On-TV Cinema HUD (auto-hides cleanly after 4s of playback!) -->
-  <section id="tvHud" class="tv-hud" aria-label="Playback Controls Overlay">
-    <!-- Top: Pause X-Ray Cast Strip -->
+  <!-- 4. Custom Beam RT On-TV Cinema HUD (Clean Pause/Play icon + Title + Beam RT watermark + sleek violet bar) -->
+  <section id="tvHud" class="tv-hud" aria-label="Playback Overlay">
+    <!-- Top: Subtle Pause X-Ray Cast Strip (only when paused and cast data exists) -->
     <div id="tvXrayBar" class="tv-xray-bar">
       <div class="tv-xray-head">
         <span class="tv-xray-badge">X-Ray</span>
@@ -56,14 +56,33 @@
       <div id="tvXrayCast" class="tv-xray-cast"></div>
     </div>
 
-    <!-- Bottom: Official Studio Logo + True Dual Timeline & Buffer Bar -->
+    <!-- Bottom: Matches approved TV HUD comp -->
     <div class="tv-hud-bottom">
       <div class="tv-meta-row">
-        <div class="tv-title-group">
-          <img id="hudLogo" class="hud-logo" alt="" />
-          <h2 id="hudTitle" class="hud-title"></h2>
+        <div class="tv-left-group">
+          <div id="tvPlayStateIcon" class="tv-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="44" height="44"><rect x="6" y="4" width="4.2" height="16" rx="1.6" fill="currentColor"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.6" fill="currentColor"/></svg>
+          </div>
+          <div class="tv-title-group">
+            <h2 id="hudTitle" class="hud-title"></h2>
+            <div id="hudSubtitle" class="hud-subtitle"></div>
+          </div>
         </div>
-        <div id="hudBadges" class="tv-badges"></div>
+
+        <div class="tv-brand-watermark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="44" height="44">
+            <defs>
+              <clipPath id="tvWmClip">
+                <rect x="2" y="6" width="46" height="35" rx="10.5" />
+              </clipPath>
+            </defs>
+            <rect x="2" y="6" width="46" height="35" rx="10.5" fill="#7B00F5" />
+            <rect x="16" y="23" width="46" height="35" rx="10.5" fill="#CA6EFF" />
+            <rect x="16" y="23" width="46" height="35" rx="10.5" fill="#52009C" clip-path="url(#tvWmClip)" />
+            <path d="M27.8 26.2C27.8 25.05 29.08 24.36 30.04 24.98L38.9 30.68C39.8 31.26 39.8 32.54 38.9 33.12L30.04 38.82C29.08 39.44 27.8 38.75 27.8 37.6V26.2Z" fill="#FFFFFF" />
+          </svg>
+          <span>Beam RT</span>
+        </div>
       </div>
 
       <div class="tv-timeline-wrap">
@@ -71,11 +90,9 @@
           <div id="tvBufferFill" class="tv-buffer-fill"></div>
           <div id="tvPlayedFill" class="tv-played-fill"></div>
           <div id="tvChapterTicks" class="tv-chapter-ticks"></div>
-          <div id="tvThumb" class="tv-thumb"></div>
         </div>
         <div class="tv-time-row">
           <span id="tvElapsed" class="tv-time-cur">00:00</span>
-          <span id="tvStatusCenter" class="tv-status-center"></span>
           <span id="tvDuration" class="tv-time-dur">00:00</span>
         </div>
       </div>
@@ -93,6 +110,6 @@
     <button data-demo="clean">6. Clean Auto-Hide</button>
   </div>
 
-  <script src="./receiver.js?v=7"></script>
+  <script src="./receiver.js?v=8"></script>
 </body>
 </html>

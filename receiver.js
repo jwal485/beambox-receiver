@@ -37,13 +37,27 @@
     return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
   }
 
-  function cleanTitle(raw) {
-    if (!raw) return '';
-    let s = String(raw).replace(/\.[^.]+$/, '').replace(/\[[^\]]*\]/g, ' ').replace(/[._]+/g, ' ').trim();
+  function parseTitleParts(raw) {
+    if (!raw) return { title: '', subtitle: '' };
+    let s = String(raw).replace(/\.[^.]+$/, '').replace(/\[[^\]]*\]/g, ' ').replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const tvMatch = s.match(/^(.*?)\s+S(\d{1,2})\s*E(\d{1,2})\b/i);
+    if (tvMatch && tvMatch[1].trim().length >= 2) {
+      const show = tvMatch[1].trim().replace(/[-–:(\s]+$/, '').trim();
+      const sNum = Number(tvMatch[2]);
+      const eNum = Number(tvMatch[3]);
+      return { title: show, subtitle: `Season ${sNum}  •  Episode ${eNum}` };
+    }
     const cut = s.search(/\b(2160p|1080p|720p|480p|4k|uhd|web[- ]?dl|webrip|bluray|x264|x265|hevc)\b/i);
     if (cut > 2) s = s.slice(0, cut).trim();
-    return s;
+    const yr = s.match(/(?:\(|\b)((?:19|20)\d{2})\)?\s*$/);
+    if (yr && yr.index > 1) {
+      return { title: s.slice(0, yr.index).replace(/[-–(\s]+$/, '').trim(), subtitle: yr[1] };
+    }
+    return { title: s, subtitle: '' };
   }
+
+  const TV_ICON_PAUSE = '<svg viewBox="0 0 24 24" width="44" height="44"><rect x="6" y="4" width="4.2" height="16" rx="1.6" fill="currentColor"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.6" fill="currentColor"/></svg>';
+  const TV_ICON_PLAY = '<svg viewBox="0 0 24 24" width="44" height="44"><path d="M7.5 4.8C7.5 3.9 8.5 3.3 9.3 3.8L19.4 10.9C20.1 11.4 20.1 12.6 19.4 13.1L9.3 20.2C8.5 20.7 7.5 20.1 7.5 19.2V4.8Z" fill="currentColor"/></svg>';
 
   function showHudTemporarily(autoHideMs = 4000) {
     clearTimeout(hudHideTimer);
@@ -144,7 +158,10 @@
       $('tvSwitchPill').classList.remove('visible');
     }
 
-    const displayTitle = cleanTitle(lastState.title);
+    const parsed = parseTitleParts(lastState.title);
+    const displayTitle = parsed.title;
+    const epTitle = lastState.xray?.episode?.title || '';
+    const subParts = [parsed.subtitle, epTitle, ...(lastState.qualityBadges || [])].filter(Boolean);
 
     // Loading / prebuffer curtain — NEVER cover active playback or paused video!
     const isActivelyPlayingOrPaused =
@@ -164,15 +181,17 @@
           : 'Preparing stream...';
     }
 
-    // Logo & title on main HUD
-    applyHudLogo($('hudLogo'), $('hudTitle'), lastState.logoUrl, displayTitle);
+    // Clean TV HUD: Play/Pause icon + Bold Title + Subtitle
+    const iconEl = $('tvPlayStateIcon');
+    if (iconEl) {
+      iconEl.innerHTML = lastState.playerState === 'PAUSED' ? TV_ICON_PLAY : TV_ICON_PAUSE;
+    }
+    $('hudTitle').textContent = epTitle || displayTitle;
+    $('hudSubtitle').textContent = epTitle
+      ? [displayTitle, parsed.subtitle].filter(Boolean).join('  •  ')
+      : subParts.join('  •  ');
 
-    // Quality badges
-    $('hudBadges').innerHTML = (lastState.qualityBadges || [])
-      .map((b) => `<span class="tv-badge ${/4k|ai|gpu/i.test(b) ? 'coral' : 'mint'}">${b}</span>`)
-      .join('');
-
-    // Dual Timeline & Buffer fill
+    // Sleek Dual Timeline & Buffer fill
     const dur = Math.max(0, Number(lastState.duration) || 0);
     const cur = Math.max(0, Math.min(dur || Infinity, Number(lastState.currentTime) || 0));
     const buf = Math.max(cur, Math.min(dur || cur, Number(lastState.bufferedUntil) || cur));
@@ -180,14 +199,10 @@
     const bufPct = dur > 0 ? (buf / dur) * 100 : pct;
 
     $('tvPlayedFill').style.width = `${pct.toFixed(2)}%`;
-    $('tvThumb').style.left = `${pct.toFixed(2)}%`;
     $('tvBufferFill').style.width = `${bufPct.toFixed(2)}%`;
 
     $('tvElapsed').textContent = formatTime(cur);
     $('tvDuration').textContent = formatTime(dur);
-
-    const statusCenter = $('tvStatusCenter');
-    statusCenter.textContent = lastState.playerState === 'PAUSED' ? 'Paused' : '';
 
     // Chapter ticks
     const ticksEl = $('tvChapterTicks');
@@ -394,7 +409,6 @@
         const cur = Math.max(0, Math.min(dur || Infinity, trueTime));
         const pct = dur > 0 ? (cur / dur) * 100 : 0;
         $('tvPlayedFill').style.width = `${pct.toFixed(2)}%`;
-        $('tvThumb').style.left = `${pct.toFixed(2)}%`;
         $('tvElapsed').textContent = formatTime(cur);
       }
     }
@@ -526,5 +540,5 @@
   };
 
   context.start(options);
-  sendTelemetry('receiver_started_v7_beamrt_splash');
+  sendTelemetry('receiver_started_v8_beamrt');
 })();
