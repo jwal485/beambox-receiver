@@ -187,15 +187,7 @@
     $('tvDuration').textContent = formatTime(dur);
 
     const statusCenter = $('tvStatusCenter');
-    if (lastState.playerState === 'PAUSED') {
-      statusCenter.textContent = 'Paused';
-    } else if (lastState.playerState === 'BUFFERING') {
-      statusCenter.textContent = 'Buffering...';
-    } else if (lastState.aheadSeconds > 0) {
-      statusCenter.textContent = `Buffered +${lastState.aheadSeconds}s ahead`;
-    } else {
-      statusCenter.textContent = '';
-    }
+    statusCenter.textContent = lastState.playerState === 'PAUSED' ? 'Paused' : '';
 
     // Chapter ticks
     const ticksEl = $('tvChapterTicks');
@@ -333,6 +325,8 @@
 
   let videoHasStarted = false;
   let currentSeekOffset = 0;
+  let activeEpoch = 0;
+  let isSeekLoading = false;
   let lastLocalTickAt = 0;
 
   const sendTelemetry = (event, detail = {}) => {
@@ -360,12 +354,14 @@
   // Direct HTML5 <video> events — rock-solid on every Android TV / Chromecast!
   videoEl.addEventListener('loadeddata', () => {
     videoHasStarted = true;
+    isSeekLoading = false;
     hideBlockingCurtains();
     sendTelemetry('loadeddata');
   });
 
   videoEl.addEventListener('playing', () => {
     videoHasStarted = true;
+    isSeekLoading = false;
     hideBlockingCurtains();
     const trueTime = currentSeekOffset + (videoEl.currentTime || 0);
     renderHudState({
@@ -378,6 +374,7 @@
   });
 
   videoEl.addEventListener('timeupdate', () => {
+    if (isSeekLoading) return; // Ignore old-stream ticks while seeking to a new position
     if (videoEl.currentTime > 0 && !videoEl.paused) {
       videoHasStarted = true;
       hideBlockingCurtains();
@@ -392,6 +389,7 @@
         });
       } else if (now - lastLocalTickAt >= 500 && $('tvHud').classList.contains('visible')) {
         lastLocalTickAt = now;
+        lastState.currentTime = trueTime;
         const dur = Math.max(0, Number(lastState.duration) || 0);
         const cur = Math.max(0, Math.min(dur || Infinity, trueTime));
         const pct = dur > 0 ? (cur / dur) * 100 : 0;
@@ -403,6 +401,7 @@
   });
 
   videoEl.addEventListener('pause', () => {
+    if (isSeekLoading) return;
     if (videoHasStarted && !videoEl.ended) {
       hideBlockingCurtains();
       const trueTime = currentSeekOffset + (videoEl.currentTime || 0);
@@ -417,12 +416,13 @@
   });
 
   videoEl.addEventListener('waiting', () => {
-    if (videoHasStarted) {
+    if (videoHasStarted && !isSeekLoading) {
       renderHudState({ playerState: 'BUFFERING', prebuffering: false });
     }
   });
 
   videoEl.addEventListener('ended', () => {
+    if (isSeekLoading) return;
     videoHasStarted = false;
     renderHudState({ type: 'SPLASH', playerState: 'IDLE', prebuffering: false, title: '' });
     sendTelemetry('ended');
@@ -442,8 +442,38 @@
         loggedFirstHud = true;
         sendTelemetry('got_hud', { contentType: `${data.type}:${data.currentTime}/${data.duration}` });
       }
-      if (videoHasStarted && !videoEl.ended && data.type !== 'SPLASH') {
+      const msgEpoch = Number(data.loadEpoch) || 0;
+      if (msgEpoch > 0 && msgEpoch < activeEpoch) {
+        return; // Drop stale packets from previous seek/stream so timeline never bounces!
+      }
+      if (msgEpoch > activeEpoch) {
+        activeEpoch = msgEpoch;
+      }
+
+      if (data.type === 'SEEKING') {
+        isSeekLoading = true;
+        currentSeekOffset = Number(data.seekOffset ?? data.currentTime) || 0;
+        renderHudState({
+          ...data,
+          playerState: 'PLAYING',
+          prebuffering: false,
+          currentTime: currentSeekOffset,
+        });
+        showHudTemporarily(3800);
+        return;
+      }
+
+      if (isSeekLoading && data.type !== 'SPLASH') {
+        // Keep thumb locked at target while new stream loads; only update non-time metadata
+        delete data.currentTime;
         data.prebuffering = false;
+      } else if (videoHasStarted && !videoEl.ended && data.type !== 'SPLASH') {
+        data.prebuffering = false;
+        // Trust TV's own smooth hardware clock while playing so 2s server polls never jitter timeline!
+        const tvClock = currentSeekOffset + (videoEl.currentTime || 0);
+        if (tvClock > 0) {
+          data.currentTime = tvClock;
+        }
         if (videoEl.paused && videoEl.currentTime > 0) {
           data.playerState = 'PAUSED';
         } else if (!videoEl.paused && videoEl.readyState >= 2) {
@@ -458,12 +488,15 @@
     cast.framework.messages.MessageType.LOAD,
     (loadRequestData) => {
       videoHasStarted = false;
+      isSeekLoading = true;
       const bb = loadRequestData?.media?.customData?.beambox;
       if (bb) {
+        const loadEp = Number(bb.loadEpoch) || 0;
+        if (loadEp > activeEpoch) activeEpoch = loadEp;
         currentSeekOffset = Number(bb.seekOffset) || 0;
         renderHudState({
           type: 'HUD_STATE',
-          playerState: 'BUFFERING',
+          playerState: 'PLAYING',
           prebuffering: false,
           title: bb.title || loadRequestData?.media?.metadata?.title || '',
           currentTime: currentSeekOffset,
@@ -474,6 +507,7 @@
           chapters: bb.chapters || [],
           qualityBadges: bb.qualityBadges || [],
         });
+        showHudTemporarily(3800);
       }
       sendTelemetry('load_request', {
         contentType: loadRequestData?.media?.contentType || '',
@@ -492,5 +526,5 @@
   };
 
   context.start(options);
-  sendTelemetry('receiver_started_v5_beamrt');
+  sendTelemetry('receiver_started_v6_beamrt');
 })();
