@@ -12,6 +12,22 @@
   const $ = (id) => document.getElementById(id);
 
   let hudHideTimer = null;
+  let gameModeActive = false;
+  let focusedCtrlId = 'tvBtnPlay';
+  let dismissedUpNextKey = '';
+  let actionFeedbackTimer = null;
+  let remoteActionDispatcher = null;
+
+  const CTRL_IDS = [
+    'tvBtnPrev',
+    'tvBtnBack15',
+    'tvBtnPlay',
+    'tvBtnFwd30',
+    'tvBtnNext',
+    'tvBtnSubs',
+    'tvBtnEnhance',
+  ];
+
   let lastState = {
     playerState: 'IDLE',
     currentTime: 0,
@@ -26,6 +42,10 @@
     xray: null,
     switching: false,
     switchingLabel: '',
+    episodeNav: { prev: null, next: null },
+    hasSubtitles: false,
+    subtitlesOn: false,
+    enhancementOn: false,
   };
 
   function formatTime(sec) {
@@ -62,13 +82,276 @@
   function showHudTemporarily(autoHideMs = 4000) {
     clearTimeout(hudHideTimer);
     $('tvHud').classList.add('visible');
+    syncControlsUi();
+    updateUpNextCard();
     if (autoHideMs > 0 && lastState.playerState === 'PLAYING') {
       hudHideTimer = setTimeout(() => {
         if (lastState.playerState === 'PLAYING') {
           $('tvHud').classList.remove('visible');
+          updateUpNextCard();
         }
       }, autoHideMs);
     }
+  }
+
+  function flashActionFeedback(text, ms = 1600) {
+    const el = $('tvActionFeedback');
+    if (!el || !text) return;
+    el.textContent = text;
+    el.classList.add('visible');
+    clearTimeout(actionFeedbackTimer);
+    actionFeedbackTimer = setTimeout(() => {
+      el.classList.remove('visible');
+    }, ms);
+  }
+
+  function getVisibleControls() {
+    return CTRL_IDS.map((id) => $(id)).filter((el) => el && el.style.display !== 'none');
+  }
+
+  function applyControlFocus(targetId) {
+    const visible = getVisibleControls();
+    if (visible.length === 0) return;
+    const match = visible.find((el) => el.id === targetId) || $('tvBtnPlay') || visible[0];
+    focusedCtrlId = match.id;
+    for (const id of CTRL_IDS) {
+      const btn = $(id);
+      if (btn) btn.classList.toggle('focused', btn.id === focusedCtrlId);
+    }
+  }
+
+  function moveControlFocus(dir) {
+    const visible = getVisibleControls();
+    if (visible.length === 0) return;
+    let idx = visible.findIndex((el) => el.id === focusedCtrlId);
+    if (idx < 0) idx = Math.max(0, visible.findIndex((el) => el.id === 'tvBtnPlay'));
+    const nextIdx = Math.max(0, Math.min(visible.length - 1, idx + dir));
+    applyControlFocus(visible[nextIdx].id);
+  }
+
+  function syncControlsUi() {
+    const isPaused = lastState.playerState === 'PAUSED';
+    const playIcon = $('tvBtnPlayIcon');
+    const playLabel = $('tvBtnPlayLabel');
+    if (playIcon) playIcon.innerHTML = isPaused ? TV_ICON_PLAY : TV_ICON_PAUSE;
+    if (playLabel) playLabel.textContent = isPaused ? 'Play' : 'Pause';
+
+    const nav = lastState.episodeNav || {};
+    const prevBtn = $('tvBtnPrev');
+    const prevLbl = $('tvBtnPrevLabel');
+    if (prevBtn) {
+      prevBtn.style.display = nav.prev ? '' : 'none';
+      if (prevLbl) prevLbl.textContent = nav.prev?.epTag ? `Prev · ${nav.prev.epTag}` : 'Prev';
+    }
+
+    const nextBtn = $('tvBtnNext');
+    const nextLbl = $('tvBtnNextLabel');
+    if (nextBtn) {
+      nextBtn.style.display = nav.next ? '' : 'none';
+      if (nextLbl) nextLbl.textContent = nav.next?.epTag ? `Next · ${nav.next.epTag}` : 'Next Episode';
+    }
+
+    const subsBtn = $('tvBtnSubs');
+    if (subsBtn) {
+      subsBtn.style.display = lastState.hasSubtitles ? '' : 'none';
+      subsBtn.classList.toggle('active', Boolean(lastState.subtitlesOn));
+    }
+
+    const enhBtn = $('tvBtnEnhance');
+    if (enhBtn) {
+      enhBtn.classList.toggle('active', Boolean(lastState.enhancementOn));
+    }
+
+    applyControlFocus(focusedCtrlId);
+  }
+
+  function getCurrentUpNextKey() {
+    return `${lastState.title || ''}|${lastState.episodeNav?.next?.label || ''}`;
+  }
+
+  function updateUpNextCard() {
+    const card = $('tvUpNextCard');
+    if (!card) return;
+    const dur = Math.max(0, Number(lastState.duration) || 0);
+    const cur = Math.max(0, Number(lastState.currentTime) || 0);
+    const rem = dur - cur;
+    const nextEp = lastState.episodeNav?.next || null;
+    const hudVisible = $('tvHud').classList.contains('visible');
+    const splashVisible = $('tvSplash').classList.contains('visible');
+    const epKey = getCurrentUpNextKey();
+
+    const shouldShow =
+      !gameModeActive &&
+      !splashVisible &&
+      !hudVisible &&
+      Boolean(nextEp) &&
+      (lastState.playerState === 'PLAYING' || lastState.playerState === 'PAUSED') &&
+      dur > 180 &&
+      rem > 0 &&
+      rem <= 65 &&
+      dismissedUpNextKey !== epKey;
+
+    if (!shouldShow) {
+      card.classList.remove('visible');
+      return;
+    }
+
+    $('tvUpNextTitle').textContent = nextEp.epTag
+      ? `${nextEp.epTag}${nextEp.title ? ` · ${nextEp.title}` : ''}`
+      : nextEp.label || 'Next Episode';
+    $('tvUpNextCountdown').textContent = `in ${Math.max(1, Math.ceil(rem))}s`;
+    card.classList.add('visible');
+  }
+
+  function triggerRemoteAction(action, extra = {}) {
+    if (typeof remoteActionDispatcher === 'function') {
+      remoteActionDispatcher(action, extra);
+    }
+  }
+
+  function activateControlButton(btn) {
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (!action) return;
+    btn.classList.add('pressed');
+    setTimeout(() => btn.classList.remove('pressed'), 160);
+    const extra = {};
+    if (btn.dataset.delta !== undefined) extra.delta = Number(btn.dataset.delta);
+    if (action === 'prev') extra.forcePrev = true;
+    triggerRemoteAction(action, extra);
+  }
+
+  function bindTvRemoteHandlers() {
+    $('tvControlsRow')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tv-ctrl-btn');
+      if (!btn) return;
+      applyControlFocus(btn.id);
+      activateControlButton(btn);
+      showHudTemporarily(5500);
+    });
+
+    $('tvUpNextCard')?.addEventListener('click', () => {
+      flashActionFeedback('Loading Next Episode...');
+      triggerRemoteAction('next');
+    });
+
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (gameModeActive || $('tvSplash').classList.contains('visible')) return;
+        const k = e.key || '';
+        const kc = e.keyCode || 0;
+        const hudVisible = $('tvHud').classList.contains('visible');
+        const upNextVisible = $('tvUpNextCard')?.classList.contains('visible');
+
+        if (k === 'MediaPlayPause' || kc === 179) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerRemoteAction('togglePlay');
+          showHudTemporarily(4500);
+          return;
+        }
+        if (k === 'MediaPlay' || kc === 415 || kc === 126) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerRemoteAction('play');
+          showHudTemporarily(4500);
+          return;
+        }
+        if (k === 'MediaPause' || kc === 19 || kc === 127) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerRemoteAction('pause');
+          showHudTemporarily(0);
+          return;
+        }
+        if (k === 'MediaRewind' || kc === 412 || kc === 227) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerRemoteAction('jump', { delta: -15 });
+          showHudTemporarily(4500);
+          return;
+        }
+        if (k === 'MediaFastForward' || kc === 417 || kc === 228) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerRemoteAction('jump', { delta: 30 });
+          showHudTemporarily(4500);
+          return;
+        }
+        if (k === 'MediaTrackNext' || kc === 176 || kc === 87) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerRemoteAction('next');
+          return;
+        }
+        if (k === 'MediaTrackPrevious' || kc === 177 || kc === 88) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerRemoteAction('prev', { forcePrev: true });
+          return;
+        }
+
+        if (k === 'Backspace' || k === 'Escape' || k === 'BrowserBack' || k === 'GoBack' || kc === 8 || kc === 27 || kc === 166) {
+          if (hudVisible) {
+            e.preventDefault();
+            e.stopPropagation();
+            clearTimeout(hudHideTimer);
+            $('tvHud').classList.remove('visible');
+            updateUpNextCard();
+          } else if (upNextVisible) {
+            e.preventDefault();
+            e.stopPropagation();
+            dismissedUpNextKey = getCurrentUpNextKey();
+            $('tvUpNextCard')?.classList.remove('visible');
+          }
+          return;
+        }
+
+        if (k === 'Enter' || k === 'Select' || k === 'NumpadEnter' || k === ' ' || kc === 13 || kc === 32 || kc === 23) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (upNextVisible && !hudVisible) {
+            flashActionFeedback('Loading Next Episode...');
+            triggerRemoteAction('next');
+          } else if (!hudVisible) {
+            applyControlFocus('tvBtnPlay');
+            showHudTemporarily(5500);
+          } else {
+            const activeBtn = $(focusedCtrlId) || $('tvBtnPlay');
+            activateControlButton(activeBtn);
+            showHudTemporarily(5500);
+          }
+          return;
+        }
+
+        if (k === 'ArrowLeft' || kc === 37 || k === 'ArrowRight' || kc === 39) {
+          e.preventDefault();
+          e.stopPropagation();
+          const dir = k === 'ArrowLeft' || kc === 37 ? -1 : 1;
+          if (!hudVisible) {
+            if (upNextVisible && dir > 0 && lastState.episodeNav?.next) {
+              applyControlFocus('tvBtnNext');
+            } else {
+              applyControlFocus('tvBtnPlay');
+            }
+            showHudTemporarily(5500);
+          } else {
+            moveControlFocus(dir);
+            showHudTemporarily(5500);
+          }
+          return;
+        }
+
+        if (k === 'ArrowUp' || kc === 38 || k === 'ArrowDown' || kc === 40) {
+          e.preventDefault();
+          e.stopPropagation();
+          applyControlFocus(focusedCtrlId);
+          showHudTemporarily(5500);
+        }
+      },
+      true
+    );
   }
 
   function renderXray(xray, isPaused) {
@@ -145,6 +428,7 @@
       $('tvLoading').classList.remove('visible');
       $('tvHud').classList.remove('visible');
       $('tvSwitchPill').classList.remove('visible');
+      updateUpNextCard();
       return;
     }
 
@@ -224,13 +508,18 @@
     renderXray(lastState.xray, isPaused);
 
     // Smart Auto-Hide HUD Logic (NEVER stuck during playback!)
+    syncControlsUi();
     const jumped = Math.abs(cur - prevTime) > 4;
     if (isPaused || lastState.playerState === 'BUFFERING') {
       showHudTemporarily(0); // Stay visible while paused or buffering
     } else if (prevPlayerState !== 'PLAYING' || jumped) {
       showHudTemporarily(3800); // Glide in briefly on play/seek, then auto-hide!
+    } else {
+      updateUpNextCard();
     }
   }
+
+  bindTvRemoteHandlers();
 
   // ---- Interactive Browser Preview (?demo=1) ----
   const params = new URLSearchParams(location.search);
@@ -247,6 +536,41 @@
         { name: 'Sadie Sink', character: 'Jean Grey', photo: '' },
         { name: 'Jon Bernthal', character: 'Frank Castle', photo: '' },
       ],
+    };
+
+    const demoEpisodeNav = {
+      prev: { label: 'S13 E08 · The Dark Ride', epTag: 'S13 E08', title: 'The Dark Ride' },
+      next: { label: 'S13 E10 · Finale Part II', epTag: 'S13 E10', title: 'Finale Part II' },
+    };
+
+    remoteActionDispatcher = (action, extra = {}) => {
+      if (action === 'togglePlay') {
+        const nextPs = lastState.playerState === 'PAUSED' ? 'PLAYING' : 'PAUSED';
+        flashActionFeedback(nextPs === 'PAUSED' ? 'Paused' : 'Playing');
+        renderHudState({ playerState: nextPs });
+      } else if (action === 'play') {
+        flashActionFeedback('Playing');
+        renderHudState({ playerState: 'PLAYING' });
+      } else if (action === 'pause') {
+        flashActionFeedback('Paused');
+        renderHudState({ playerState: 'PAUSED' });
+      } else if (action === 'jump') {
+        const d = Number(extra.delta) || 0;
+        flashActionFeedback(d >= 0 ? `+${d}s` : `${d}s`);
+        renderHudState({ currentTime: Math.max(0, (lastState.currentTime || 0) + d) });
+      } else if (action === 'next') {
+        flashActionFeedback('Next: S13 E10 · Finale Part II');
+      } else if (action === 'prev') {
+        flashActionFeedback('Prev: S13 E08 · The Dark Ride');
+      } else if (action === 'toggleSubs') {
+        const nextSub = !lastState.subtitlesOn;
+        flashActionFeedback(nextSub ? 'Subtitles On' : 'Subtitles Off');
+        renderHudState({ subtitlesOn: nextSub });
+      } else if (action === 'toggleEnhance') {
+        const nextEnh = !lastState.enhancementOn;
+        flashActionFeedback(nextEnh ? '4K Enhance On' : '4K Enhance Off');
+        renderHudState({ enhancementOn: nextEnh });
+      }
     };
 
     const runDemo = (mode) => {
@@ -273,14 +597,18 @@
           playerState: 'PLAYING',
           prebuffering: false,
           switching: false,
-          title: 'Spider-Man Brand New Day',
+          title: 'From S13 E09 Finale Part I',
           qualityBadges: ['Auto 4K GPU', 'Auto AI 48fps'],
           currentTime: 2530,
-          duration: 8700,
+          duration: 3200,
           bufferedUntil: 2605,
           aheadSeconds: 75,
-          chapters: [{ start: 0 }, { start: 1800 }, { start: 4200 }, { start: 6900 }],
+          chapters: [{ start: 0 }, { start: 900 }, { start: 1800 }, { start: 2700 }],
           xray: demoXray,
+          episodeNav: demoEpisodeNav,
+          hasSubtitles: true,
+          subtitlesOn: true,
+          enhancementOn: true,
         });
         showHudTemporarily(0); // keep visible for preview inspection
       } else if (mode === 'paused') {
@@ -290,15 +618,41 @@
           playerState: 'PAUSED',
           prebuffering: false,
           switching: false,
-          title: 'Spider-Man Brand New Day',
+          title: 'From S13 E09 Finale Part I',
           qualityBadges: ['Auto 4K GPU', 'Auto AI 48fps'],
           currentTime: 2530,
-          duration: 8700,
+          duration: 3200,
           bufferedUntil: 2605,
           aheadSeconds: 75,
-          chapters: [{ start: 0 }, { start: 1800 }, { start: 4200 }, { start: 6900 }],
+          chapters: [{ start: 0 }, { start: 900 }, { start: 1800 }, { start: 2700 }],
           xray: demoXray,
+          episodeNav: demoEpisodeNav,
+          hasSubtitles: true,
+          subtitlesOn: false,
+          enhancementOn: true,
         });
+      } else if (mode === 'upnext') {
+        stage.classList.add('visible');
+        dismissedUpNextKey = '';
+        $('tvHud').classList.remove('visible');
+        renderHudState({
+          type: 'HUD_STATE',
+          playerState: 'PLAYING',
+          prebuffering: false,
+          switching: false,
+          title: 'From S13 E09 Finale Part I',
+          qualityBadges: ['Auto 4K GPU'],
+          currentTime: 3162,
+          duration: 3200,
+          bufferedUntil: 3200,
+          episodeNav: demoEpisodeNav,
+          hasSubtitles: true,
+          subtitlesOn: false,
+          enhancementOn: true,
+        });
+        clearTimeout(hudHideTimer);
+        $('tvHud').classList.remove('visible');
+        updateUpNextCard();
       } else if (mode === 'switching') {
         stage.classList.add('visible');
         $('tvHud').classList.remove('visible');
@@ -353,9 +707,9 @@
   let activeEpoch = 0;
   let isSeekLoading = false;
   let lastLocalTickAt = 0;
+  let lastUpNextTickAt = 0;
   let lastWaitingLogAt = 0;
   let stallNudgeTimer = null;
-  let gameModeActive = false;
 
   const clearStallNudge = () => {
     if (stallNudgeTimer) {
@@ -398,6 +752,39 @@
       // ignore if no senders connected
     }
   };
+
+  function sendRemoteCommand(action, extra = {}) {
+    if (!action) return;
+    const labels = {
+      togglePlay: lastState.playerState === 'PAUSED' ? 'Playing' : 'Paused',
+      play: 'Playing',
+      pause: 'Paused',
+      jump: Number(extra.delta) >= 0 ? `+${extra.delta}s` : `${extra.delta}s`,
+      next: lastState.episodeNav?.next?.epTag ? `Next: ${lastState.episodeNav.next.epTag}` : 'Next Episode',
+      prev: lastState.episodeNav?.prev?.epTag ? `Prev: ${lastState.episodeNav.prev.epTag}` : 'Previous',
+      toggleSubs: lastState.subtitlesOn ? 'Subtitles Off' : 'Subtitles On',
+      toggleEnhance: lastState.enhancementOn ? '4K Enhance Off' : '4K Enhance On',
+    };
+    flashActionFeedback(labels[action] || action);
+    if (action === 'togglePlay' || action === 'play' || action === 'pause') {
+      const wantPause = action === 'pause' || (action === 'togglePlay' && lastState.playerState !== 'PAUSED');
+      if (wantPause && !videoEl.paused) {
+        videoEl.pause();
+      } else if (!wantPause && videoEl.paused) {
+        videoEl.play().catch(() => {});
+      }
+    }
+    try {
+      context.sendCustomMessage(NAMESPACE, undefined, {
+        type: 'TV_REMOTE_CMD',
+        action,
+        ...extra,
+      });
+    } catch {
+      // ignore if no senders connected
+    }
+  }
+  remoteActionDispatcher = sendRemoteCommand;
 
   const hideBlockingCurtains = () => {
     $('tvSplash').classList.remove('visible');
@@ -452,6 +839,10 @@
         const pct = dur > 0 ? (cur / dur) * 100 : 0;
         $('tvPlayedFill').style.width = `${pct.toFixed(2)}%`;
         $('tvElapsed').textContent = formatTime(cur);
+      } else if (now - lastUpNextTickAt >= 900) {
+        lastUpNextTickAt = now;
+        lastState.currentTime = trueTime;
+        updateUpNextCard();
       }
     }
   });
@@ -1003,6 +1394,20 @@
     }
   );
 
+  const MsgType = cast.framework.messages?.MessageType;
+  if (MsgType?.QUEUE_NEXT) {
+    playerManager.setMessageInterceptor(MsgType.QUEUE_NEXT, () => {
+      sendRemoteCommand('next');
+      return null;
+    });
+  }
+  if (MsgType?.QUEUE_PREV) {
+    playerManager.setMessageInterceptor(MsgType.QUEUE_PREV, () => {
+      sendRemoteCommand('prev', { forcePrev: true });
+      return null;
+    });
+  }
+
   const options = new cast.framework.CastReceiverOptions();
   options.mediaElement = videoEl;
   options.disableIdleTimeout = false;
@@ -1010,7 +1415,16 @@
   options.customNamespaces = {
     [NAMESPACE]: cast.framework.system.MessageType.JSON,
   };
+  const Cmd = cast.framework.messages?.Command;
+  if (Cmd) {
+    options.supportedCommands =
+      (Cmd.ALL_BASIC_MEDIA || 0) |
+      (Cmd.QUEUE_NEXT || 0) |
+      (Cmd.QUEUE_PREV || 0) |
+      (Cmd.SEEK || 0) |
+      (Cmd.PAUSE || 0);
+  }
 
   context.start(options);
-  sendTelemetry('receiver_started_v15_beamrt');
+  sendTelemetry('receiver_started_v16_beamrt');
 })();
